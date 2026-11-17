@@ -5,6 +5,7 @@
 import { useEffect } from 'react'
 import { useChat } from '../contexts/ChatContext'
 import { obtenerEstado, obtenerModelos } from '../services/api'
+import { leerAjustesStorage } from '../services/settings'
 import Sidebar from '../components/Sidebar'
 import ModelSelector from '../components/ModelSelector'
 import MessageList from '../components/MessageList'
@@ -13,6 +14,7 @@ import ExportButton from '../components/ExportModal'
 
 export default function ChatPage() {
   const { state, dispatch } = useChat()
+  const ajustes = leerAjustesStorage()
 
   useEffect(() => {
     async function cargar() {
@@ -54,7 +56,7 @@ export default function ChatPage() {
 
         <MessageList />
         <Composer
-          ajustes={{ system: null, temperature: null, num_ctx: null }}
+          ajustes={ajustes}
         />
       </main>
     </div>

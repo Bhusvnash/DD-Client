@@ -4,30 +4,10 @@
 // src/pages/ConfigPage.jsx
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router'
-import {
-  obtenerPs,
-  SYSTEM_POR_DEFECTO,
-  normalizarSystem,
-} from '../services/api'
+import { obtenerPs } from '../services/api'
+import { CLAVE_AJUSTES, leerAjustesStorage } from '../services/settings'
 
-const CLAVE_AJUSTES = 'ollamaClient.ajustes'
 const CONTEXTOS = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768]
-
-function leerAjustesStorage() {
-  try {
-    const datos = JSON.parse(sessionStorage.getItem(CLAVE_AJUSTES))
-    if (!datos || typeof datos !== 'object')
-      return { system: SYSTEM_POR_DEFECTO, temperature: null, num_ctx: null }
-    return {
-      system: normalizarSystem(datos.system),
-      temperature:
-        typeof datos.temperature === 'number' ? datos.temperature : null,
-      num_ctx: typeof datos.num_ctx === 'number' ? datos.num_ctx : null,
-    }
-  } catch {
-    return { system: SYSTEM_POR_DEFECTO, temperature: null, num_ctx: null }
-  }
-}
 
 export default function ConfigPage() {
   const guardados = leerAjustesStorage()
