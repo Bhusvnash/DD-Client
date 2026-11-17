@@ -1,5 +1,5 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/OllamaClient/OllamaClient.csproj" />
+  <Folder Name="/app/">
+    <Project Path="app/OllamaClient/OllamaClient.csproj" />
   </Folder>
 </Solution>

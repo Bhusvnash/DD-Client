@@ -1,9 +1,18 @@
 ﻿using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
 using OllamaClient.Models;
 
 namespace OllamaClient.Services;
+
+/// <summary>
+/// Excepción lanzada cuando Ollama no responde o devuelve un error HTTP.
+/// </summary>
+public class OllamaExcepcion(string mensaje, int codigoHttp = StatusCodes.Status502BadGateway) : Exception(mensaje)
+{
+		public int CodigoHttp { get; } = codigoHttp;
+}
 
 /// <summary>
 /// Llamadas HTTP a la API de Ollama.
@@ -53,7 +62,7 @@ public class OllamaApi(HttpClient http)
 				{
 						using var respuesta = await http.GetAsync("/api/tags", limite.Token);
 						if (!respuesta.IsSuccessStatusCode)
-								return [];
+								throw new OllamaExcepcion($"Ollama respondió con el código {(int)respuesta.StatusCode}.", StatusCodes.Status502BadGateway);
 
 						// /api/tags devuelve { "models": [ ... ] }, no un array en la raíz.
 						var datos = await respuesta.Content.ReadFromJsonAsync<RespuestaTags>(limite.Token);
@@ -61,15 +70,15 @@ public class OllamaApi(HttpClient http)
 				}
 				catch (HttpRequestException)
 				{
-						return [];
+						throw new OllamaExcepcion("No se pudo conectar con Ollama.", StatusCodes.Status502BadGateway);
 				}
 				catch (JsonException)
 				{
-						return [];
+						throw new OllamaExcepcion("La respuesta de Ollama no es válida.", StatusCodes.Status502BadGateway);
 				}
 				catch (OperationCanceledException) when (!ct.IsCancellationRequested)
 				{
-						return [];
+						throw new OllamaExcepcion("Ollama no respondió a tiempo.", StatusCodes.Status504GatewayTimeout);
 				}
 		}
 		public async Task<List<Modelo>> ObtenerModelosEnMemoriaAsync(CancellationToken ct)
@@ -80,21 +89,22 @@ public class OllamaApi(HttpClient http)
 				{
 						using var respuesta = await http.GetAsync("/api/ps", limite.Token);
 						if (!respuesta.IsSuccessStatusCode)
-								return [];
+								throw new OllamaExcepcion($"Ollama respondió con el código {(int)respuesta.StatusCode}.", StatusCodes.Status502BadGateway);
+
 						var datos = await respuesta.Content.ReadFromJsonAsync<RespuestaTags>(limite.Token);
 						return datos?.Models ?? [];
 				}
 				catch (HttpRequestException)
 				{
-						return [];
+						throw new OllamaExcepcion("No se pudo conectar con Ollama.", StatusCodes.Status502BadGateway);
 				}
 				catch (JsonException)
 				{
-						return [];
+						throw new OllamaExcepcion("La respuesta de Ollama no es válida.", StatusCodes.Status502BadGateway);
 				}
 				catch (OperationCanceledException) when (!ct.IsCancellationRequested)
 				{
-						return [];
+						throw new OllamaExcepcion("Ollama no respondió a tiempo.", StatusCodes.Status504GatewayTimeout);
 				}
 		}
 

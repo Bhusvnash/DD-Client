@@ -45,8 +45,18 @@ export async function obtenerEstado() {
 
 export async function obtenerModelos() {
   const resp = await fetch('/api/modelos')
-  if (!resp.ok) throw new Error('No se pudieron leer los modelos.')
-  const datos = await resp.json()
+  let datos
+  try {
+    datos = await resp.json()
+  } catch {
+    datos = null
+  }
+  if (!resp.ok || (datos && typeof datos.error === 'string'))
+    throw new Error(
+      typeof datos?.error === 'string'
+        ? datos.error
+        : 'No se pudieron leer los modelos.'
+    )
   return Array.isArray(datos) ? datos : []
 }
 
@@ -56,7 +66,7 @@ export async function obtenerPs() {
   try {
     datos = await resp.json()
   } catch {
-    datos = {}
+    datos = null
   }
   if (!resp.ok || (datos && typeof datos.error === 'string'))
     throw new Error(

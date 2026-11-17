@@ -33,8 +33,18 @@ public static class OllamaEndpoints
 		/// </summary>
 		private static void MapModelos(IEndpointRouteBuilder app)
 		{
-				app.MapGet("/api/modelos", (OllamaApi ollama, CancellationToken ct) =>
-						ollama.ObtenerModelosAsync(ct));
+				app.MapGet("/api/modelos", async (OllamaApi ollama, CancellationToken ct) =>
+				{
+						try
+						{
+								var modelos = await ollama.ObtenerModelosAsync(ct);
+								return Results.Ok(modelos);
+						}
+						catch (OllamaExcepcion ex)
+						{
+								return Results.Json(new { error = ex.Message }, statusCode: ex.CodigoHttp);
+						}
+				});
 		}
 
 		/// <summary>
@@ -42,8 +52,18 @@ public static class OllamaEndpoints
 		/// </summary>
 		private static void MapCargados(IEndpointRouteBuilder app)
 		{
-				app.MapGet("/api/ps", (OllamaApi ollama, CancellationToken ct) =>
-						ollama.ObtenerModelosEnMemoriaAsync(ct));
+				app.MapGet("/api/ps", async (OllamaApi ollama, CancellationToken ct) =>
+				{
+						try
+						{
+								var modelos = await ollama.ObtenerModelosEnMemoriaAsync(ct);
+								return Results.Ok(modelos);
+						}
+						catch (OllamaExcepcion ex)
+						{
+								return Results.Json(new { error = ex.Message }, statusCode: ex.CodigoHttp);
+						}
+				});
 		}
 
 		/// <summary>

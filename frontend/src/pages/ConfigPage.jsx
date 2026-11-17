@@ -22,11 +22,27 @@ export default function ConfigPage() {
   const [errTemp, setErrTemp] = useState('')
   const [modelos, setModelos] = useState([])
   const [errorPs, setErrorPs] = useState('')
+  const [cargandoPs, setCargandoPs] = useState(false)
+
+  const cargarPs = () => {
+    setCargandoPs(true)
+    setErrorPs('')
+    obtenerPs()
+      .then((m) => {
+        setModelos(m)
+        setErrorPs('')
+      })
+      .catch((e) => {
+        setErrorPs(e.message)
+        setModelos([])
+      })
+      .finally(() => {
+        setCargandoPs(false)
+      })
+  }
 
   useEffect(() => {
-    obtenerPs()
-      .then(setModelos)
-      .catch((e) => setErrorPs(e.message))
+    cargarPs()
   }, [])
 
   function guardar(e) {
@@ -146,12 +162,8 @@ export default function ConfigPage() {
           <button
             type="button"
             className="btn-exportar"
-            onClick={() => {
-              setErrorPs('')
-              obtenerPs()
-                .then(setModelos)
-                .catch((e) => setErrorPs(e.message))
-            }}
+            disabled={cargandoPs}
+            onClick={cargarPs}
           >
             <i className="bi bi-arrow-clockwise" aria-hidden="true" />{' '}
             Actualizar
@@ -161,7 +173,7 @@ export default function ConfigPage() {
         {!errorPs && modelos.length === 0 && (
           <p className="vacio-ps">No hay modelos cargados en memoria.</p>
         )}
-        {modelos.length > 0 && (
+        {!errorPs && modelos.length > 0 && (
           <div className="table-responsive">
             <table className="tabla-ps">
               <thead>

@@ -15,7 +15,7 @@ El andamiaje (`frontend/`, `outDir` hacia `wwwroot`) ya existe. Falta el proxy d
 | RF-09 | Listo | Verificar el balanceo de cercas anidadas → **B-4** |
 | RF-10 | Parcial | No existe `OllamaLauncher` → **B-1** |
 | RF-11 | Listo | Reescribir al migrar (ya no hay snapshot) → **M-4** |
-| RF-12 | Parcial | CA4: devuelve `[]` en vez de error en español → **B-2** |
+| RF-12 | Listo | — |
 | RF-13 | Sin requisito escrito | Formalizado en `02`; confirmar → **D-3** |
 | RNF-01 | Parcial | `HostGuardMiddleware` vacío y sin registrar → **B-3** |
 
@@ -36,7 +36,7 @@ Las dejé con un valor por defecto en los documentos; cámbialo si no te cuadra.
   - Archivos: `Services/OllamaLauncher.cs` (nuevo), `Services/OllamaApi.cs` o `Endpoints/OllamaEndpoints.cs` (`MapEstado`), `Models/EstadoOllama.cs`, `Program.cs` (registro).
   - Hacer: si `/api/version` no responde, ejecutar el comando según SO (Linux: `systemctl start ollama` y, si falla, `ollama serve` en segundo plano; Windows: `ollama serve` sin ventana), sondear cada 500 ms hasta 15 s, y devolver `iniciado` si lo logra. Sin `sudo`.
   - Listo cuando: con Ollama apagado, `GET /api/estado` devuelve `iniciado` (o `inactivo` con `detalle` tras 15 s) y el front habilita el envío.
-- [ ] **B-2 · Error en español en `/api/ps` (RF-12 CA4)**
+- [x] **B-2 · Error en español en `/api/ps` (RF-12 CA4)**
   - Archivos: `Services/OllamaApi.cs` (`ObtenerModelosEnMemoriaAsync`), `Endpoints/OllamaEndpoints.cs` (`MapCargados`). En el front, la pantalla Configuración (hoy la referencia está en `legacy/front-vanilla/js/config.js`, `cargarPs`).
   - Hacer: no devolver `[]` cuando Ollama no responde; responder `{ "error": "..." }` con 502 o 503 y mostrarlo en la tabla sin filas inventadas.
   - Revisar de paso que `/api/modelos` y `/api/chat` cumplen el contrato "errores = JSON `{ error }`".
