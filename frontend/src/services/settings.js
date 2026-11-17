@@ -11,14 +11,23 @@ export function leerAjustesStorage() {
   try {
     const datos = JSON.parse(sessionStorage.getItem(CLAVE_AJUSTES))
     if (!datos || typeof datos !== 'object')
-      return { system: SYSTEM_POR_DEFECTO, temperature: null, num_ctx: null }
+      return { system: SYSTEM_POR_DEFECTO, temperature: 0.2, num_ctx: 4096 }
     return {
       system: normalizarSystem(datos.system),
       temperature:
-        typeof datos.temperature === 'number' ? datos.temperature : null,
-      num_ctx: typeof datos.num_ctx === 'number' ? datos.num_ctx : null,
+        typeof datos.temperature === 'number'
+          ? datos.temperature
+          : datos.temperature === null
+            ? null
+            : 0.2,
+      num_ctx:
+        typeof datos.num_ctx === 'number'
+          ? datos.num_ctx
+          : datos.num_ctx === null
+            ? null
+            : 4096,
     }
   } catch {
-    return { system: SYSTEM_POR_DEFECTO, temperature: null, num_ctx: null }
+    return { system: SYSTEM_POR_DEFECTO, temperature: 0.2, num_ctx: 4096 }
   }
 }
