@@ -13,7 +13,7 @@ import Composer from '../components/Composer'
 import ExportButton from '../components/ExportModal'
 
 export default function ChatPage() {
-  const { state, dispatch } = useChat()
+  const { state, dispatch, ejecutarNuevaCharla } = useChat()
   const ajustes = leerAjustesStorage()
 
   useEffect(() => {
@@ -40,7 +40,7 @@ export default function ChatPage() {
     <div className="app">
       <Sidebar
         ollamaActivo={state.ollamaActivo}
-        onNuevaCharla={() => dispatch({ type: 'VACIAR' })}
+        onNuevaCharla={ejecutarNuevaCharla}
       />
       <main className="panel">
         <header className="barra-superior">

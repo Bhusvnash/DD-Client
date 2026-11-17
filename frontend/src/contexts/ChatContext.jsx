@@ -7,7 +7,13 @@ import {
   useContext,
   useReducer,
   useRef,
+  useState,
+  useEffect,
+  useCallback,
 } from 'react'
+import { exportarCharla } from '../services/api'
+import DiscardModal from '../components/DiscardModal'
+import ExportDialog from '../components/ExportDialog'
 
 const ChatContext = createContext(null)
 
@@ -84,13 +90,149 @@ function reducer(state, action) {
   }
 }
 
+function hayCharlaSinExportar(state) {
+  return (
+    Boolean(state.sinExportar) &&
+    state.mensajes.some(
+      (m) =>
+        (m.role === 'user' || m.role === 'assistant') &&
+        typeof m.content === 'string' &&
+        m.content.trim() !== ''
+    )
+  )
+}
+
 export function ChatProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, INITIAL)
   const controladorRef = useRef(null)
+  const permitirSalidaRef = useRef(false)
+
+  // Estado del modal de descarte (RF-11)
+  const [descarteAbierto, setDescarteAbierto] = useState(false)
+  const [descarteAccion, setDescarteAccion] = useState(null) // 'nueva' | 'recargar'
+
+  // Estado del modal de exportación (RF-09)
+  const [exportModalAbierto, setExportModalAbierto] = useState(false)
+  const [exportRuta, setExportRuta] = useState('')
+  const [exportError, setExportError] = useState('')
+
+  const tieneSinExportar = hayCharlaSinExportar(state)
+
+  const vaciarCharla = useCallback(() => {
+    if (controladorRef.current) {
+      controladorRef.current.abort()
+      controladorRef.current = null
+    }
+    dispatch({ type: 'VACIAR' })
+  }, [dispatch])
+
+  const pedirDescarte = useCallback((accion) => {
+    setDescarteAccion(accion)
+    setDescarteAbierto(true)
+  }, [])
+
+  const cancelarDescarte = useCallback(() => {
+    setDescarteAbierto(false)
+    setDescarteAccion(null)
+  }, [])
+
+  const confirmarDescarte = useCallback(() => {
+    const accion = descarteAccion
+    setDescarteAbierto(false)
+    setDescarteAccion(null)
+    if (accion === 'recargar') {
+      permitirSalidaRef.current = true
+      dispatch({ type: 'MARCAR_EXPORTADA' })
+      window.location.reload()
+      return
+    }
+    vaciarCharla()
+  }, [descarteAccion, dispatch, vaciarCharla])
+
+  const exportar = useCallback(async () => {
+    setExportError('')
+    try {
+      const datos = await exportarCharla(state.mensajes)
+      setExportRuta(datos.ruta ?? '')
+      dispatch({ type: 'MARCAR_EXPORTADA' })
+      setExportModalAbierto(true)
+      return true
+    } catch (err) {
+      setExportError(err.message)
+      return false
+    }
+  }, [state.mensajes, dispatch])
+
+  const exportarDesdeDescarte = useCallback(async () => {
+    setDescarteAbierto(false)
+    setDescarteAccion(null)
+    await exportar()
+  }, [exportar])
+
+  const ejecutarNuevaCharla = useCallback(() => {
+    if (hayCharlaSinExportar(state)) {
+      pedirDescarte('nueva')
+    } else {
+      vaciarCharla()
+    }
+  }, [state, pedirDescarte, vaciarCharla])
+
+  // Interceptar F5 y Ctrl+R / Cmd+R (RF-11 CA1)
+  useEffect(() => {
+    function onKeyDown(evento) {
+      const recarga =
+        evento.key === 'F5' ||
+        ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === 'r')
+      if (!recarga || !tieneSinExportar) return
+      evento.preventDefault()
+      pedirDescarte('recargar')
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [tieneSinExportar, pedirDescarte])
+
+  // Interceptar beforeunload (RF-11 CA3)
+  useEffect(() => {
+    function onBeforeUnload(evento) {
+      if (permitirSalidaRef.current || !tieneSinExportar) return
+      evento.preventDefault()
+      evento.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [tieneSinExportar])
 
   return (
-    <ChatContext.Provider value={{ state, dispatch, controladorRef }}>
+    <ChatContext.Provider
+      value={{
+        state,
+        dispatch,
+        controladorRef,
+        pedirDescarte,
+        cancelarDescarte,
+        confirmarDescarte,
+        exportar,
+        exportarDesdeDescarte,
+        ejecutarNuevaCharla,
+        hayCharlaSinExportar: () => hayCharlaSinExportar(state),
+        exportModalAbierto,
+        cerrarExportModal: () => setExportModalAbierto(false),
+        exportRuta,
+        exportError,
+      }}
+    >
       {children}
+      <DiscardModal
+        abierto={descarteAbierto}
+        onCancelar={cancelarDescarte}
+        onExportar={exportarDesdeDescarte}
+        onConfirmar={confirmarDescarte}
+      />
+      <ExportDialog
+        abierto={exportModalAbierto}
+        ruta={exportRuta}
+        onClose={() => setExportModalAbierto(false)}
+      />
     </ChatContext.Provider>
   )
 }
@@ -98,6 +240,6 @@ export function ChatProvider({ children }) {
 // eslint-disable-next-line react-refresh/only-export-components
 export function useChat() {
   const ctx = useContext(ChatContext)
-  if (!ctx) throw new Error('useChat debe usarse dentro de ChatProvider')
+  if (!ctx) throw new Error('useChat debe usarse dentro de un ChatProvider')
   return ctx
 }
