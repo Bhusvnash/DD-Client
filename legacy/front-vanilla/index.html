@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es" data-bs-theme="dark">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ollama Client</title>
+  <link rel="stylesheet" href="lib/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="lib/bootstrap-icons/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="lib/highlight/github-dark.min.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+
+<body>
+  <div class="app">
+    <aside class="barra" id="barra">
+      <div class="marca">
+        <span class="marca-icono" aria-hidden="true">&gt;_</span>
+        <span class="marca-nombre">Ollama Client</span>
+        <button type="button" id="btn-barra" class="btn-barra" aria-expanded="true" aria-controls="barra"
+          aria-label="Ocultar barra">
+          <i class="bi bi-chevron-left" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <button type="button" id="btn-nueva" class="btn-nueva">
+        <span>+ Nueva charla</span>
+      </button>
+
+      <nav class="menu" aria-label="Principal">
+        <a href="index.html" class="nav-item activo" aria-current="page">
+          <i class="bi bi-chat-dots" aria-hidden="true"></i>
+          <span>Chat</span>
+        </a>
+      </nav>
+
+      <div class="contenedor-charlas" aria-hidden="true">
+        <div class="charlas-url"></div>
+        <div class="charlas-url"></div>
+        <div class="charlas-url"></div>
+      </div>
+
+      <div class="pie-barra">
+        <a href="configuracion.html" id="enlace-config" class="nav-item">
+          <i class="bi bi-gear" aria-hidden="true"></i>
+          <span>Configuración</span>
+        </a>
+        <div class="estado-ollama" id="estado-ollama">
+          <span class="punto" id="punto-ollama" aria-hidden="true"></span>
+          <div>
+            <div id="texto-ollama">Ollama conectado</div>
+            <div class="host" id="host-ollama">127.0.0.1:11434</div>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+    <main class="panel">
+      <header class="barra-superior">
+        <label class="selector-wrap">
+          <span class="visually-hidden">Modelo</span>
+          <select id="selector-modelo" class="form-select selector-modelo" disabled></select>
+        </label>
+        <button type="button" id="btn-exportar" class="btn-exportar" disabled>
+          <i class="bi bi-download" aria-hidden="true"></i>
+          Exportar
+        </button>
+      </header>
+
+      <div id="alerta-exportar" class="alert alert-danger d-none" role="alert"></div>
+
+      <div id="aviso-ollama" class="aviso aviso-error b d-none" role="alert">
+        <p id="detalle-ollama" class="mb-2">Ollama no responde. Inícialo y vuelve a intentar.</p>
+        <button type="button" id="btn-reintentar" class="btn-reintentar">Reintentar</button>
+      </div>
+
+      <p id="aviso-modelos" class="aviso d-none">
+        No hay modelos instalados. Ejecuta <code>ollama pull &lt;modelo&gt;</code>
+      </p>
+      <!-- THIS -->
+      <section id="mensajes" class="mensajes" aria-live="polite" aria-relevant="additions" aria-busy="false">
+        
+        <article class="msg msg-usuario">
+          <div class="rol">Usuario</div>
+          <p class="texto-usuario">Quien eres </p>
+        </article>
+        <article class="msg msg-asistente">
+          <div class="rol rol-asistente">Asistente</div>
+          <div class="cuerpo-asistente">
+            <p>Estoy un ayudante capaz de responder dudas de programación y también preguntas generales.</p>
+          </div>
+        </article>
+      </section>
+
+      <form id="form-mensaje" class="composer" autocomplete="off">
+        <textarea id="entrada" rows="1" placeholder="Escribe un mensaje..."></textarea>
+        <button type="button" id="btn-detener" class="btn-circular btn-detener d-none" aria-label="Detener">
+          <i class="bi bi-stop-fill" aria-hidden="true"></i>
+        </button>
+        <button type="submit" id="btn-enviar" class="btn-circular btn-enviar" aria-label="Enviar" disabled>
+          <i class="bi  bi-send" aria-hidden="true"></i>
+        </button>
+      </form>
+    </main>
+  </div>
+
+  <div class="modal fade" id="modal-exportada" tabindex="-1" aria-labelledby="titulo-exportada" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="titulo-exportada">Charla exportada</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2">Se guardó en:</p>
+          <input type="text" class="form-control" id="ruta-exportada" readonly>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" id="copiar-ruta">Copiar ruta</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="modal-sin-exportar" tabindex="-1" aria-labelledby="titulo-sin-exportar" aria-hidden="true"
+    data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="titulo-sin-exportar">Charla sin exportar</h5>
+        </div>
+        <div class="modal-body">
+          <p class="mb-0">Esta charla tiene mensajes que no están en un archivo. Si continúas, se pierden.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancelar-descarte"
+            data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-success" id="btn-exportar-descarte">Exportar</button>
+          <button type="button" class="btn btn-danger" id="btn-confirmar-descarte">Salir / Recargar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="lib/marked/marked.umd.js"></script>
+  <script src="lib/dompurify/purify.min.js"></script>
+  <script src="lib/highlight/highlight.min.js"></script>
+  <script src="lib/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/markdown.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/barra.js" defer></script>
+  <script src="js/chat.js"></script>
+</body>
+
+</html>
