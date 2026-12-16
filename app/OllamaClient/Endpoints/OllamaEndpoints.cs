@@ -42,7 +42,7 @@ public static class OllamaEndpoints
 						}
 						catch (OllamaExcepcion ex)
 						{
-								return Results.Json(new { error = ex.Message }, statusCode: ex.CodigoHttp);
+								return RespuestasApi.Error(ex.CodigoHttp, ex.Message);
 						}
 				});
 		}
@@ -61,7 +61,7 @@ public static class OllamaEndpoints
 						}
 						catch (OllamaExcepcion ex)
 						{
-								return Results.Json(new { error = ex.Message }, statusCode: ex.CodigoHttp);
+								return RespuestasApi.Error(ex.CodigoHttp, ex.Message);
 						}
 				});
 		}
@@ -86,13 +86,13 @@ public static class OllamaEndpoints
 		{
 				if (string.IsNullOrWhiteSpace(peticion.Model))
 				{
-						await Error(contexto, StatusCodes.Status400BadRequest, "Indica qué modelo usar.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "Indica qué modelo usar.", ct);
 						return;
 				}
 
 				if (peticion.Messages is null || peticion.Messages.Count == 0)
 				{
-						await Error(contexto, StatusCodes.Status400BadRequest, "La charla no tiene mensajes.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "La charla no tiene mensajes.", ct);
 						return;
 				}
 
@@ -103,7 +103,7 @@ public static class OllamaEndpoints
 				}
 				catch (HttpRequestException)
 				{
-						await Error(contexto, StatusCodes.Status502BadGateway, "No se pudo conectar con Ollama.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status502BadGateway, "No se pudo conectar con Ollama.", ct);
 						return;
 				}
 				catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -115,7 +115,7 @@ public static class OllamaEndpoints
 				{
 						if (!respuesta.IsSuccessStatusCode)
 						{
-								await Error(
+								await RespuestasApi.EscribirErrorAsync(
 										contexto,
 										StatusCodes.Status502BadGateway,
 										$"Ollama rechazó el chat ({(int)respuesta.StatusCode}).",
@@ -134,14 +134,5 @@ public static class OllamaEndpoints
 								// El navegador pulsó Detener: la copia se corta y Ollama deja de generar.
 						}
 				}
-		}
-
-		/// <summary>
-		/// Escribe un error JSON en español y el código HTTP indicado.
-		/// </summary>
-		private static Task Error(HttpContext contexto, int codigo, string mensaje, CancellationToken ct)
-		{
-				contexto.Response.StatusCode = codigo;
-				return contexto.Response.WriteAsJsonAsync(new { error = mensaje }, ct);
 		}
 }

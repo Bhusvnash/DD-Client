@@ -30,7 +30,7 @@ public static class ExportacionEndpoints
 
 						if (contexto.Request.ContentLength is long bytes && bytes > exportacion.LimiteBytes)
 						{
-								await Error(contexto, StatusCodes.Status413PayloadTooLarge, "La charla es demasiado grande para exportar.", contexto.RequestAborted);
+								await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status413PayloadTooLarge, "La charla es demasiado grande para exportar.", contexto.RequestAborted);
 								return;
 						}
 
@@ -41,7 +41,7 @@ public static class ExportacionEndpoints
 						catch (BadHttpRequestException ex) when (
 								ex.StatusCode == StatusCodes.Status413PayloadTooLarge && !contexto.Response.HasStarted)
 						{
-								await Error(contexto, StatusCodes.Status413PayloadTooLarge, "La charla es demasiado grande para exportar.", contexto.RequestAborted);
+								await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status413PayloadTooLarge, "La charla es demasiado grande para exportar.", contexto.RequestAborted);
 						}
 				});
 
@@ -63,17 +63,17 @@ public static class ExportacionEndpoints
 				}
 				catch (JsonException)
 				{
-						await Error(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
 						return;
 				}
 				catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
 				{
-						await Error(contexto, StatusCodes.Status413PayloadTooLarge, "La charla es demasiado grande para exportar.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status413PayloadTooLarge, "La charla es demasiado grande para exportar.", ct);
 						return;
 				}
 				catch (BadHttpRequestException)
 				{
-						await Error(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
 						return;
 				}
 				catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -84,7 +84,7 @@ public static class ExportacionEndpoints
 				var markdown = exportacion.ArmarMarkdown(peticion?.Messages);
 				if (markdown is null)
 				{
-						await Error(contexto, StatusCodes.Status400BadRequest, "No hay texto para exportar.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "No hay texto para exportar.", ct);
 						return;
 				}
 
@@ -98,17 +98,11 @@ public static class ExportacionEndpoints
 				}
 				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 				{
-						await Error(contexto, StatusCodes.Status500InternalServerError, $"No se pudo guardar el archivo: {ex.Message}", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status500InternalServerError, $"No se pudo guardar el archivo: {ex.Message}", ct);
 				}
 		}
 
 		private static bool EsExportar(HttpRequest peticion) =>
 				HttpMethods.IsPost(peticion.Method)
 				&& peticion.Path.Equals("/api/exportar", StringComparison.OrdinalIgnoreCase);
-
-		private static Task Error(HttpContext contexto, int codigo, string mensaje, CancellationToken ct)
-		{
-				contexto.Response.StatusCode = codigo;
-				return contexto.Response.WriteAsJsonAsync(new { error = mensaje }, ct);
-		}
 }

@@ -53,7 +53,7 @@ public partial class Program
 	internal static void MapFallbacks(WebApplication app)
 	{
 		app.MapFallback("/api/{**ruta}", () =>
-			Results.Json(new { error = "Ruta no encontrada." }, statusCode: StatusCodes.Status404NotFound));
+			RespuestasApi.Error(StatusCodes.Status404NotFound, "Ruta no encontrada."));
 		app.MapFallbackToFile("index.html");
 	}
 }

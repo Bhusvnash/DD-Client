@@ -54,43 +54,23 @@ public class OllamaApi(HttpClient http)
 				}
 		}
 
-		public async Task<List<Modelo>> ObtenerModelosAsync(CancellationToken ct)
+		public Task<List<Modelo>> ObtenerModelosAsync(CancellationToken ct) =>
+				ObtenerListaModelosAsync("/api/tags", ct);
+
+		public Task<List<Modelo>> ObtenerModelosEnMemoriaAsync(CancellationToken ct) =>
+				ObtenerListaModelosAsync("/api/ps", ct);
+
+		private async Task<List<Modelo>> ObtenerListaModelosAsync(string ruta, CancellationToken ct)
 		{
 				using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
 				limite.CancelAfter(TimeSpan.FromSeconds(3));
 				try
 				{
-						using var respuesta = await http.GetAsync("/api/tags", limite.Token);
+						using var respuesta = await http.GetAsync(ruta, limite.Token);
 						if (!respuesta.IsSuccessStatusCode)
 								throw new OllamaExcepcion($"Ollama respondió con el código {(int)respuesta.StatusCode}.", StatusCodes.Status502BadGateway);
 
-						// /api/tags devuelve { "models": [ ... ] }, no un array en la raíz.
-						var datos = await respuesta.Content.ReadFromJsonAsync<RespuestaTags>(limite.Token);
-						return datos?.Models ?? [];
-				}
-				catch (HttpRequestException)
-				{
-						throw new OllamaExcepcion("No se pudo conectar con Ollama.", StatusCodes.Status502BadGateway);
-				}
-				catch (JsonException)
-				{
-						throw new OllamaExcepcion("La respuesta de Ollama no es válida.", StatusCodes.Status502BadGateway);
-				}
-				catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-				{
-						throw new OllamaExcepcion("Ollama no respondió a tiempo.", StatusCodes.Status504GatewayTimeout);
-				}
-		}
-		public async Task<List<Modelo>> ObtenerModelosEnMemoriaAsync(CancellationToken ct)
-		{
-				using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
-				limite.CancelAfter(TimeSpan.FromSeconds(3));
-				try
-				{
-						using var respuesta = await http.GetAsync("/api/ps", limite.Token);
-						if (!respuesta.IsSuccessStatusCode)
-								throw new OllamaExcepcion($"Ollama respondió con el código {(int)respuesta.StatusCode}.", StatusCodes.Status502BadGateway);
-
+						// /api/tags y /api/ps devuelven { "models": [ ... ] }, no un array en la raíz.
 						var datos = await respuesta.Content.ReadFromJsonAsync<RespuestaTags>(limite.Token);
 						return datos?.Models ?? [];
 				}
