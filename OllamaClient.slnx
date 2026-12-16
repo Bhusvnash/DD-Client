@@ -2,4 +2,7 @@
   <Folder Name="/app/">
     <Project Path="app/OllamaClient/OllamaClient.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OllamaClient.Tests/OllamaClient.Tests.csproj" />
+  </Folder>
 </Solution>

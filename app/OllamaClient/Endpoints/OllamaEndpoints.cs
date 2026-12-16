@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OllamaClient.Models;
 using OllamaClient.Services;
 
@@ -42,7 +43,7 @@ public static class OllamaEndpoints
 						}
 						catch (OllamaExcepcion ex)
 						{
-								return Results.Json(new { error = ex.Message }, statusCode: ex.CodigoHttp);
+								return RespuestasApi.Error(ex.CodigoHttp, ex.Message);
 						}
 				});
 		}
@@ -61,7 +62,7 @@ public static class OllamaEndpoints
 						}
 						catch (OllamaExcepcion ex)
 						{
-								return Results.Json(new { error = ex.Message }, statusCode: ex.CodigoHttp);
+								return RespuestasApi.Error(ex.CodigoHttp, ex.Message);
 						}
 				});
 		}
@@ -79,20 +80,40 @@ public static class OllamaEndpoints
 		/// Un fallo antes de empezar el stream responde <c>{ "error": "..." }</c>.
 		/// </summary>
 		private static async Task TransmitirChat(
-				PeticionChat peticion,
-				OllamaApi ollama,
 				HttpContext contexto,
+				OllamaApi ollama,
 				CancellationToken ct)
 		{
+				PeticionChat? peticion;
+				try
+				{
+						peticion = await contexto.Request.ReadFromJsonAsync<PeticionChat>(ct);
+				}
+				catch (Exception ex) when (ex is JsonException or BadHttpRequestException)
+				{
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
+						return;
+				}
+				catch (OperationCanceledException) when (ct.IsCancellationRequested)
+				{
+						return;
+				}
+
+				if (peticion is null)
+				{
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
+						return;
+				}
+
 				if (string.IsNullOrWhiteSpace(peticion.Model))
 				{
-						await Error(contexto, StatusCodes.Status400BadRequest, "Indica qué modelo usar.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "Indica qué modelo usar.", ct);
 						return;
 				}
 
 				if (peticion.Messages is null || peticion.Messages.Count == 0)
 				{
-						await Error(contexto, StatusCodes.Status400BadRequest, "La charla no tiene mensajes.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "La charla no tiene mensajes.", ct);
 						return;
 				}
 
@@ -103,7 +124,7 @@ public static class OllamaEndpoints
 				}
 				catch (HttpRequestException)
 				{
-						await Error(contexto, StatusCodes.Status502BadGateway, "No se pudo conectar con Ollama.", ct);
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status502BadGateway, "No se pudo conectar con Ollama.", ct);
 						return;
 				}
 				catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -115,10 +136,14 @@ public static class OllamaEndpoints
 				{
 						if (!respuesta.IsSuccessStatusCode)
 						{
-								await Error(
+								var detalle = await LeerErrorOllamaAsync(respuesta, ct);
+								if (ct.IsCancellationRequested)
+										return;
+
+								await RespuestasApi.EscribirErrorAsync(
 										contexto,
 										StatusCodes.Status502BadGateway,
-										$"Ollama rechazó el chat ({(int)respuesta.StatusCode}).",
+										detalle ?? $"Ollama rechazó el chat ({(int)respuesta.StatusCode}).",
 										ct);
 								return;
 						}
@@ -136,12 +161,32 @@ public static class OllamaEndpoints
 				}
 		}
 
-		/// <summary>
-		/// Escribe un error JSON en español y el código HTTP indicado.
-		/// </summary>
-		private static Task Error(HttpContext contexto, int codigo, string mensaje, CancellationToken ct)
+		private static async Task<string?> LeerErrorOllamaAsync(HttpResponseMessage respuesta, CancellationToken ct)
 		{
-				contexto.Response.StatusCode = codigo;
-				return contexto.Response.WriteAsJsonAsync(new { error = mensaje }, ct);
+				try
+				{
+						var cuerpo = await respuesta.Content.ReadAsStringAsync(ct);
+						if (string.IsNullOrWhiteSpace(cuerpo))
+								return null;
+
+						using var doc = JsonDocument.Parse(cuerpo);
+						if (doc.RootElement.ValueKind == JsonValueKind.Object
+								&& doc.RootElement.TryGetProperty("error", out var prop)
+								&& prop.ValueKind == JsonValueKind.String)
+						{
+								var mensaje = prop.GetString();
+								return string.IsNullOrWhiteSpace(mensaje) ? null : mensaje;
+						}
+
+						return null;
+				}
+				catch (OperationCanceledException) when (ct.IsCancellationRequested)
+				{
+						return null;
+				}
+				catch (Exception ex) when (ex is JsonException or HttpRequestException or IOException)
+				{
+						return null;
+				}
 		}
 }

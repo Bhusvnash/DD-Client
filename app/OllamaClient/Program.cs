@@ -1,8 +1,9 @@
 using Microsoft.Extensions.Options;
 using OllamaClient.Endpoints;
+using OllamaClient.Middleware;
 using OllamaClient.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(CrearOpcionesHost(args, AppContext.BaseDirectory));
 
 builder.WebHost.UseUrls("http://127.0.0.1:5750");
 
@@ -31,11 +32,28 @@ builder.Services.AddHttpClient<OllamaApi>((sp, http) =>
 
 var app = builder.Build();
 
+app.UseMiddleware<HostGuardMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseLimiteExportacion();
 
 app.MapOllamaEndpoints();
 app.MapExportacionEndpoints();
+MapFallbacks(app);
 
 app.Run();
+
+public partial class Program
+{
+	internal static WebApplicationOptions CrearOpcionesHost(string[] args, string baseDirectory) =>
+		Directory.Exists(Path.Combine(baseDirectory, "wwwroot"))
+			? new WebApplicationOptions { Args = args, ContentRootPath = baseDirectory }
+			: new WebApplicationOptions { Args = args };
+
+	internal static void MapFallbacks(WebApplication app)
+	{
+		app.MapFallback("/api/{**ruta}", () =>
+			RespuestasApi.Error(StatusCodes.Status404NotFound, "Ruta no encontrada."));
+		app.MapFallbackToFile("index.html");
+	}
+}

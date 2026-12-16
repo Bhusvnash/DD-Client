@@ -15,4 +15,8 @@
     <Exec Command="$(NpmCommand) run build" WorkingDirectory="$(FrontendDir)" />
   </Target>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OllamaClient.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import OllamaStatus from './OllamaStatus'
 
-export default function Sidebar({ ollamaActivo, onNuevaCharla }) {
+export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
   const [oculta, setOculta] = useState(
     () => sessionStorage.getItem('ollamaClient.barra') === 'oculta'
   )
@@ -54,12 +54,6 @@ export default function Sidebar({ ollamaActivo, onNuevaCharla }) {
         </Link>
       </nav>
 
-      <div className="contenedor-charlas" aria-hidden="true">
-        <div className="charlas-url" />
-        <div className="charlas-url" />
-        <div className="charlas-url" />
-      </div>
-
       <div className="pie-barra">
         <Link
           to="/configuracion"
@@ -71,7 +65,7 @@ export default function Sidebar({ ollamaActivo, onNuevaCharla }) {
           <i className="bi bi-gear" aria-hidden="true" />
           {!oculta && <span>Configuración</span>}
         </Link>
-        <OllamaStatus activo={ollamaActivo} oculta={oculta} />
+        <OllamaStatus estado={estadoOllama} url={ollamaUrl} oculta={oculta} />
       </div>
     </aside>
   )

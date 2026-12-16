@@ -1,0 +1,167 @@
+TAREAS FRONTEND V2 — DD-Client (React 19 + Vite)
+===================================================
+
+Contexto rápido
+---------------
+- Proyecto frontend en: frontend/
+- Build de producción sale hacia: app/OllamaClient/wwwroot/ (emptyOutDir: true)
+- Backend C# (.NET 10 Minimal API) escucha en: http://127.0.0.1:5750
+- Restricciones obligatorias:
+  1. Toda la interfaz y mensajes de error en español.
+  2. Funcionamiento 100% offline: cero CDN, cero fuentes/scripts externos.
+  3. La estética y diseño visual quedan a tu criterio (puedes rediseñar o mejorar el tema actual).
+  4. Debes dejar el proyecto pasando `npm run lint`, `npm run build` y pruebas unitarias con Vitest.
+
+
+===================================================
+1. FIXES TÉCNICOS HEREDADOS DE V1 (OBLIGATORIOS)
+===================================================
+
+[FIX-02] Copiar código truncado por comillas (")
+- Archivos: frontend/src/hooks/useMarkdown.js, frontend/src/components/MessageList.jsx
+- Qué hacer: Eliminar el atributo `data-code` del botón copiar (porque `escaparHtml` no escapa `"` y corta el código). En el manejador de copia, leer siempre el texto desde `btn.closest('.bloque-codigo')?.querySelector('code')?.textContent ?? ''` y agregar `.catch(() => {})` a `navigator.clipboard.writeText(...)`.
+
+[FIX-04] Proxy de desarrollo en Vite
+- Archivo: frontend/vite.config.js
+- Qué hacer: Configurar `server`:
+  host: '127.0.0.1', port: 5173, proxy: { '/api': { target: 'http://127.0.0.1:5750', changeOrigin: true } }.
+
+[FIX-06] Streaming NDJSON robusto y sin carreras
+- Archivo: frontend/src/components/Composer.jsx (extraer parser NDJSON a un módulo/util testeable)
+- Qué hacer:
+  1. Al terminar el `reader.read()` (`done: true`), procesar el remanente `buffer + decoder.decode()` por si Ollama cerró sin `\n` final.
+  2. Bloquear doble envío simultáneo si `controladorRef.current` ya está activo.
+  3. En `finally`, limpiar `controladorRef.current = null` y `SET_GENERANDO: false` solo si `controladorRef.current === controller` (evita pisar un envío nuevo tras abortar/limpiar).
+
+[FIX-08] Parpadeo inicial de Ollama + botón Reintentar (sin launcher)
+- Archivos: frontend/src/contexts/ChatContext.jsx, frontend/src/pages/ChatPage.jsx
+- Qué hacer:
+  1. Usar estado `'cargando' | 'activo' | 'inactivo'` en lugar de booleano inicial `false`.
+  2. Mostrar el aviso de error solo cuando el estado sea `'inactivo'`.
+  3. Agregar botón "Reintentar" en el aviso que vuelva a consultar `GET /api/estado` y cargue los modelos si ya responde.
+
+[FIX-09] Error de ESLint + layout compartido con Sidebar
+- Archivos: frontend/src/pages/ConfigPage.jsx, frontend/src/App.jsx
+- Qué hacer:
+  1. Corregir error ESLint `react-hooks/set-state-in-effect` en `ConfigPage.jsx` (mover la carga inicial de `/api/ps` y `/api/recursos` dentro de función async en `useEffect` con flag de cancelación).
+  2. Usar inicialización perezosa `useState(() => ...)` para leer storage una sola vez.
+  3. Crear un layout compartido (`Sidebar` + `<Outlet />`) para `/` y `/configuracion` de forma que navegación, barra lateral y estado de Ollama estén visibles en ambas rutas.
+
+[FIX-10] Quitar SYSTEM personal hardcodeado y reemplazo oculto
+- Archivos: frontend/src/services/api.js, frontend/src/services/settings.js
+- Qué hacer: Borrar la constante `SYSTEM` con perfil personal y eliminar `normalizarSystem`. Usar los valores por defecto configurables de `localStorage` (fábrica: system vacío, temperature null, num_ctx null, keep_alive "10m").
+
+[FIX-11] Estado vacío sin modelos + bloqueo doble clic en Exportar
+- Archivos: frontend/src/pages/ChatPage.jsx, frontend/src/contexts/ChatContext.jsx
+- Qué hacer:
+  1. Si `ollamaEstado === 'activo'` y `modelos.length === 0`, mostrar aviso: "No hay modelos instalados. Ejecuta ollama pull <modelo>".
+  2. Añadir bandera `exportando` para deshabilitar el botón mientras `POST /api/exportar` está en vuelo.
+
+[FIX-12] Rendimiento de streaming y reducción del bundle (1.28 MB -> menor)
+- Archivos: frontend/src/components/Composer.jsx, AssistantMessage.jsx, useMarkdown.js
+- Qué hacer:
+  1. Agrupar chunks entrantes del stream en un buffer temporal y despachar a React cada ~50-80 ms (y flush final al terminar), evitando re-renderizar Markdown en cada token.
+  2. Envolver `AssistantMessage` con `React.memo`.
+  3. Sustituir `import hljs from 'highlight.js'` por `highlight.js/lib/core` registrando solo los lenguajes más comunes (js, ts, jsx, tsx, csharp, python, php, bash, sql, json, xml/html, css, markdown, yaml, diff) o carga bajo demanda.
+
+[FIX-13 / FIX-14 / FIX-15] Limpieza y pulido general
+- Unificar `obtenerModelos` y `obtenerPs` en `api.js` y el helper `hayTexto`.
+- Eliminar código muerto: `case 'RESTAURAR'`, props sin consumidor en `ChatContext`, re-export en `ExportModal.jsx` (renombrar a `ExportButton.jsx`), cajas dummy `.charlas-url` en `Sidebar.jsx`, `frontend/src/assets/react.svg`, `frontend/public/icons.svg`, clases CSS sin uso.
+- Evaluar retirar `bootstrap` CSS si tus estilos propios cubren botones, modales y formularios.
+- En `frontend/index.html`: cambiar `lang="en"` a `lang="es"` y `<title>` a `"Ollama Client"`.
+- Resetear altura del `<textarea>` (`style.height = 'auto'`) al enviar mensaje.
+- Cerrar modales con tecla `Escape` y al hacer clic en el backdrop si aplica.
+
+
+===================================================
+2. NUEVAS FUNCIONALIDADES A IMPLEMENTAR EN FRONTEND
+===================================================
+
+A) Parámetro keep_alive (default 10 minutos)
+--------------------------------------------
+- Agregar campo `keep_alive` en la configuración de parámetros (por defecto `"10m"`).
+- Permitir valores válidos de duración de Ollama (ej. `"5m"`, `"10m"`, `"30m"`, `"1h"`, `"0"`, `"-1"` o sugerencias rápidas + entrada de texto libre validada para no ir vacía si el usuario quiere usar el default).
+- Enviar `"keep_alive"` en el cuerpo de `POST /api/chat` (ejemplo: `{ model, system, messages, options, keep_alive: "10m" }`).
+
+B) Valores por defecto configurables y Presets (localStorage)
+-------------------------------------------------------------
+- Claves recomendadas en `localStorage`:
+  - `ollamaClient.v2.defaults`: `{ system: "", temperature: null, num_ctx: null, keep_alive: "10m" }`
+  - `ollamaClient.v2.presets`: lista de presets `{ id, nombre, modelo, system, temperature, num_ctx, keep_alive }`
+- En `/configuracion`:
+  - Permitir guardar los valores actuales como "Valores por defecto" (para nuevas pestañas/sesiones) y tener botón para "Restablecer valores de fábrica".
+  - Permitir guardar, aplicar, editar y eliminar presets con nombre. Al aplicar un preset, actualiza los parámetros activos (y el modelo si el preset incluye uno instalado).
+
+C) URL de Ollama configurable
+-----------------------------
+- Consumir:
+  - `GET /api/configuracion` -> `{ ollamaBaseUrl: "http://127.0.0.1:11434" }`
+  - `PUT /api/configuracion` con `{ ollamaBaseUrl }` -> `200` `{ ollamaBaseUrl }` o `400` `{ error }`.
+- En `/configuracion`: mostrar input para editar la URL de Ollama, validar formato `http://` o `https://` y guardar en el servidor.
+- Tras guardar con éxito, volver a consultar estado y modelos (`GET /api/estado` y `GET /api/modelos`) y mostrar el host/URL real en `OllamaStatus` (en lugar de `127.0.0.1:11434` fijo).
+
+D) Ver detalles del modelo al seleccionarlo
+-------------------------------------------
+- El backend expone: `GET /api/modelos/detalle?nombre=<modelo>`
+  - Respuesta `200`: `{ nombre, familia, familias, tamanoParametros, cuantizacion, formato, contextLength, capabilities, parametros }`
+  - Error `404` / `502` / `504`: `{ error: "..." }`
+- En el chat (`/`), cuando el usuario selecciona o cambia de modelo (o carga modelos iniciales), consultar este endpoint (evitando llamadas repetidas innecesarias si ya se tiene cacheado en memoria de la sesión para ese modelo) y mostrar una ficha/panel o popover claro y discreto con los detalles técnicos del modelo (familia, parámetros, cuantización, contexto máximo, capacidades). Manejar estado de carga y error en español.
+
+E) Recursos del PC y botón Detener modelo (/configuracion)
+----------------------------------------------------------
+- Recursos del PC:
+  - Consumir `GET /api/recursos` -> `{ cpuPorcentaje, ramUsadaBytes, ramTotalBytes, ramPorcentaje }`.
+  - Mostrar sección "Recursos del equipo" con CPU (%) y RAM (usada / total y %) + botón "Actualizar" (o junto con el refresco de modelos en memoria).
+- Detener modelo en memoria:
+  - En la tabla "Modelos en memoria" (`GET /api/ps`), añadir botón **Detener** en cada fila.
+  - Al pulsar, llamar `POST /api/modelos/detener` con `{ model: nombreModelo }` (el backend envía `keep_alive: 0` a Ollama).
+  - Deshabilitar el botón mientras se ejecuta y refrescar `GET /api/ps` (y recursos) al terminar.
+  - Mostrar nota visible indicando que "Detener descarga el modelo de la memoria (RAM/VRAM) y no lo borra del disco".
+
+F) Cargar charlas .md exportadas y pedir título al exportar
+-----------------------------------------------------------
+- Endpoints del backend (fecha inicial `yyyy-MM-dd_HH-mm-ss` actúa como ID único sin DB):
+  - `GET /api/charlas` -> `[{ id, archivo, titulo, fechaModificacion, bytes }]`
+  - `GET /api/charlas/{id}` -> `{ id, archivo, titulo, messages: [{ role, content }] }`
+  - `POST /api/exportar` -> Request `{ id?: string | null, titulo: string, messages }` -> Response `200` `{ id, titulo, archivo, ruta, bytes }`
+- Comportamiento en UI:
+  1. Guardar estado en `ChatContext`: `charlaId` (null si es nueva) y `charlaTitulo` (string).
+  2. Al pulsar **Exportar**: abrir un modal pidiendo el **título** de la charla (obligatorio). Si `charlaId` ya existe, prellenar el input con `charlaTitulo` para que el usuario pueda mantenerlo o renombrarlo (sin duplicar la charla en disco).
+  3. Al guardar con éxito, actualizar `charlaId`, `charlaTitulo`, marcar `sinExportar = false`, refrescar la lista de charlas en la barra lateral y mostrar la ruta guardada en el modal de confirmación.
+  4. En la barra lateral (`Sidebar`): reemplazar los 3 bloques vacíos por la lista de charlas devuelta por `GET /api/charlas` (resaltar la activa si coincide `charlaId`).
+  5. Al hacer clic en una charla de la lista: si la charla actual tiene cambios sin guardar (`hayCharlaSinExportar`), mostrar primero el modal de descarte (RF-11) antes de cargar la seleccionada. Al confirmar o si no hay cambios, cargar mensajes desde `GET /api/charlas/{id}`, actualizar `charlaId` / `charlaTitulo` y marcar `sinExportar = false`.
+
+G) Edición de mensajes del usuario
+----------------------------------
+- Cada mensaje del usuario debe tener botón **Editar** (oculto o deshabilitado mientras `state.generando` es `true`).
+- Al entrar en modo edición:
+  - Mostrar `<textarea>` con el contenido actual del mensaje, autoajustable y con soporte de pegado multilínea.
+  - Botones **Guardar y reenviar** (deshabilitado si queda vacío/solo espacios) y **Cancelar**.
+- Al confirmar:
+  - Actualizar el texto de ese mensaje en `mensajes`, descartar todos los mensajes posteriores a ese índice y enviar la conversación recortada a `POST /api/chat` en streaming con el modelo y ajustes actuales.
+- Al cancelar: restaurar el mensaje sin cambios ni pérdida de historial.
+
+H) Mejoras en copiar y pegar (usuario y agente)
+-----------------------------------------------
+- Botón **Copiar** en cada mensaje completo tanto del usuario como del asistente (copia el `content` limpio del mensaje, sin etiqueta "Usuario"/"Asistente" ni decoraciones, mostrando "¡Copiado!" ~1.5 s).
+- Mantener y corregir el botón **Copiar** de cada bloque de código dentro de las respuestas del asistente (FIX-02).
+- Pegar texto multilínea o código largo en el compositor principal y en el textarea de edición debe conservar saltos de línea e indentación y recalcular correctamente `style.height` / scroll hasta su altura máxima.
+
+I) Tiempo de respuesta pequeño al final del mensaje del agente
+--------------------------------------------------------------
+- Al finalizar una respuesta del asistente, mostrar en texto muy pequeño y discreto al pie de la burbuja/mensaje el tiempo total (ej. `2.4 s` o `1 m 05 s`).
+- Fuente del dato:
+  - Si la última línea del stream NDJSON (`done: true`) trae `total_duration` (viene en nanosegundos: dividir entre `1e9`), usar ese valor.
+  - Si la generación fue detenida manualmente o `total_duration` no viene, usar la diferencia de tiempo medida en el cliente (`performance.now()` entre envío y fin).
+- Las charlas cargadas desde `.md` no tienen tiempo registrado (no mostrar nada en esos mensajes).
+- Nunca incluir ese texto dentro de `content` ni en `POST /api/exportar`.
+
+
+===================================================
+3. VERIFICACIÓN REQUERIDA EN FRONTEND
+===================================================
+
+1. `npm run lint` sin errores ni warnings nuevos.
+2. Pruebas unitarias en Vitest (`useMarkdown`, parser NDJSON, reducer/edición de `ChatContext`, defaults/presets de `settings.js` con `keep_alive: "10m"`).
+3. `npm run build` exitoso generando los estáticos en `app/OllamaClient/wwwroot/`.
+4. Comprobar en DevTools (Network) que no hay peticiones fuera de `127.0.0.1` (sin CDNs ni fuentes externas).

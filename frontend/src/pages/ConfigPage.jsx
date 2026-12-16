@@ -5,44 +5,61 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router'
 import { obtenerPs } from '../services/api'
-import { CLAVE_AJUSTES, leerAjustesStorage } from '../services/settings'
+import { guardarAjustes, leerAjustesStorage } from '../services/settings'
 
 const CONTEXTOS = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768]
 
 export default function ConfigPage() {
-  const guardados = leerAjustesStorage()
-  const [system, setSystem] = useState(guardados.system)
-  const [temperature, setTemperature] = useState(
-    guardados.temperature === null ? '' : String(guardados.temperature)
-  )
-  const [numCtx, setNumCtx] = useState(
-    guardados.num_ctx === null ? '' : String(guardados.num_ctx)
-  )
+  const [form, setForm] = useState(() => {
+    const guardados = leerAjustesStorage()
+    return {
+      system: guardados.system,
+      temperature:
+        guardados.temperature === null ? '' : String(guardados.temperature),
+      numCtx: guardados.num_ctx === null ? '' : String(guardados.num_ctx),
+    }
+  })
   const [aviso, setAviso] = useState('')
   const [errTemp, setErrTemp] = useState('')
   const [modelos, setModelos] = useState([])
   const [errorPs, setErrorPs] = useState('')
-  const [cargandoPs, setCargandoPs] = useState(false)
+  const [cargandoPs, setCargandoPs] = useState(true)
 
-  const cargarPs = () => {
+  const cargarPs = async () => {
     setCargandoPs(true)
     setErrorPs('')
-    obtenerPs()
-      .then((m) => {
-        setModelos(m)
-        setErrorPs('')
-      })
-      .catch((e) => {
-        setErrorPs(e.message)
-        setModelos([])
-      })
-      .finally(() => {
-        setCargandoPs(false)
-      })
+    try {
+      const m = await obtenerPs()
+      setModelos(m)
+      setErrorPs('')
+    } catch (e) {
+      setErrorPs(e.message)
+      setModelos([])
+    } finally {
+      setCargandoPs(false)
+    }
   }
 
   useEffect(() => {
-    cargarPs()
+    let cancelado = false
+    async function cargarInicial() {
+      try {
+        const m = await obtenerPs()
+        if (cancelado) return
+        setModelos(m)
+        setErrorPs('')
+      } catch (e) {
+        if (cancelado) return
+        setErrorPs(e.message)
+        setModelos([])
+      } finally {
+        if (!cancelado) setCargandoPs(false)
+      }
+    }
+    cargarInicial()
+    return () => {
+      cancelado = true
+    }
   }, [])
 
   function guardar(e) {
@@ -50,7 +67,7 @@ export default function ConfigPage() {
     setAviso('')
 
     // Validar temperature
-    const tLimpio = temperature.trim().replace(',', '.')
+    const tLimpio = form.temperature.trim().replace(',', '.')
     let tValor = null
     if (tLimpio !== '') {
       const n = Number(tLimpio)
@@ -62,15 +79,12 @@ export default function ConfigPage() {
     }
     setErrTemp('')
 
-    const cValor = numCtx === '' ? null : Number(numCtx)
-    sessionStorage.setItem(
-      CLAVE_AJUSTES,
-      JSON.stringify({
-        system,
-        temperature: tValor,
-        num_ctx: cValor,
-      })
-    )
+    const cValor = form.numCtx === '' ? null : Number(form.numCtx)
+    guardarAjustes({
+      system: form.system,
+      temperature: tValor,
+      num_ctx: cValor,
+    })
     setAviso('Guardado.')
   }
 
@@ -87,9 +101,9 @@ export default function ConfigPage() {
           <textarea
             className="campo system-prompt"
             rows={14}
-            value={system}
+            value={form.system}
             onChange={(e) => {
-              setSystem(e.target.value)
+              setForm((prev) => ({ ...prev, system: e.target.value }))
               setAviso('')
             }}
           />
@@ -105,9 +119,9 @@ export default function ConfigPage() {
                 type="text"
                 inputMode="decimal"
                 placeholder="Por defecto"
-                value={temperature}
+                value={form.temperature}
                 onChange={(e) => {
-                  setTemperature(e.target.value)
+                  setForm((prev) => ({ ...prev, temperature: e.target.value }))
                   setAviso('')
                   setErrTemp('')
                 }}
@@ -124,9 +138,9 @@ export default function ConfigPage() {
               <label className="etiqueta">num_ctx</label>
               <select
                 className="campo"
-                value={numCtx}
+                value={form.numCtx}
                 onChange={(e) => {
-                  setNumCtx(e.target.value)
+                  setForm((prev) => ({ ...prev, numCtx: e.target.value }))
                   setAviso('')
                 }}
               >
@@ -155,7 +169,7 @@ export default function ConfigPage() {
         </section>
       </form>
 
-      {/* Tabla de modelos en memoria — equivale a pintarPs() de config.js */}
+      {/* Tabla de modelos en memoria */}
       <section className="tarjeta">
         <div className="tarjeta-cabecera">
           <h2 className="tarjeta-titulo">Modelos en memoria</h2>
@@ -204,7 +218,6 @@ export default function ConfigPage() {
   )
 }
 
-// Funciones auxiliares (copiadas tal cual de config.js)
 function formatoTamano(bytes) {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return ''
   const unidades = ['B', 'KB', 'MB', 'GB', 'TB']

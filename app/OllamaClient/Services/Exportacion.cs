@@ -94,46 +94,85 @@ public class Exportacion(IOptions<ExportacionOptions> opciones)
 		}
 
 		/// <summary>
-		/// Una cerca es una línea que, tras como mucho 3 espacios, abre o cierra con ```.
-		/// Si el número es impar, el bloque se tragaría el resto del archivo.
+		/// Parser de estado para cercas Markdown (<c>```</c> o <c>~~~</c> de largo &gt;= 3 tras hasta 3 espacios).
+		/// Respeta bloques anidados (p. ej. 4 backticks conteniendo 3) y cierra con el mismo carácter y longitud si queda abierto.
 		/// </summary>
-		private static string BalancearCercas(string texto)
+		internal static string BalancearCercas(string texto)
 		{
-				var cercas = 0;
+				var cercaActiva = '\0';
+				var largoActivo = 0;
 				var inicio = 0;
+
 				while (inicio <= texto.Length)
 				{
 						var fin = texto.IndexOf('\n', inicio);
-						var linea = fin < 0 ? texto[inicio..] : texto[inicio..fin];
-						if (EsCerca(linea))
-								cercas++;
+						var linea = (fin < 0 ? texto.AsSpan(inicio) : texto.AsSpan(inicio, fin - inicio)).TrimEnd('\r');
+
+						if (IntentarLeerCerca(linea, out var caracter, out var largo, out var resto))
+						{
+								if (cercaActiva == '\0')
+								{
+										if (caracter == '~' || !resto.Contains('`'))
+										{
+												cercaActiva = caracter;
+												largoActivo = largo;
+										}
+								}
+								else if (caracter == cercaActiva && largo >= largoActivo && resto.IsWhiteSpace())
+								{
+										cercaActiva = '\0';
+										largoActivo = 0;
+								}
+						}
+
 						if (fin < 0)
 								break;
 						inicio = fin + 1;
 				}
 
-				if (cercas % 2 == 0)
+				if (cercaActiva == '\0')
 						return texto;
 
 				if (texto.Length > 0 && texto[^1] != '\n')
 						texto += "\n";
-				return texto + "```";
+				return texto + new string(cercaActiva, largoActivo);
 		}
 
-		private static bool EsCerca(string linea)
+		private static bool IntentarLeerCerca(
+				ReadOnlySpan<char> linea,
+				out char caracter,
+				out int largo,
+				out ReadOnlySpan<char> resto)
 		{
+				caracter = '\0';
+				largo = 0;
+				resto = ReadOnlySpan<char>.Empty;
+
 				var i = 0;
 				while (i < linea.Length && linea[i] == ' ' && i < 3)
 						i++;
 
+				if (i >= linea.Length)
+						return false;
+
+				var candidato = linea[i];
+				if (candidato is not ('`' or '~'))
+						return false;
+
 				var marcas = 0;
-				while (i < linea.Length && linea[i] == '`')
+				while (i < linea.Length && linea[i] == candidato)
 				{
 						marcas++;
 						i++;
 				}
 
-				return marcas >= 3;
+				if (marcas < 3)
+						return false;
+
+				caracter = candidato;
+				largo = marcas;
+				resto = linea[i..];
+				return true;
 		}
 
 		private static string ElegirNombre(string carpeta, DateTime ahora)

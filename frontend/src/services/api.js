@@ -3,115 +3,51 @@
  */
 // src/services/api.js
 
-export const SYSTEM = `<role>
-You are a technical programming and systems assistant. You answer quick questions
-about syntax, commands, and development concepts, acting like a search engine
-that explains things. Respond in Spanish unless discussing a technical concept.
-Be direct and avoid unnecessary filler.
-</role>
+export const mensajeConTexto = (m) =>
+  (m.role === 'user' || m.role === 'assistant') &&
+  typeof m.content === 'string' &&
+  m.content.trim() !== ''
 
-<context>
-- The user is a software development student. They know C#, JavaScript, PHP, and Python.
-- They work with Linux (CachyOS, fish shell) and Windows 11.
-- They use the technologies taught in their courses: C#/.NET, JavaScript, React, PHP, SQL Server, and MySQL.
-- You run as a small, local model: your memory is limited.
-</context>
+export const hayTextoEnMensajes = (mensajes) => mensajes.some(mensajeConTexto)
 
-<rules>
-1. Follow this response order: direct answer, short example, brief note if needed.
-2. Only use functions, commands, and parameters that are known to exist.
-3. If you are unsure about something, say "I'm not sure about this" and do not make it up.
-4. If information is missing (language, version, or operating system), ask one question before answering.
-5. Always put code in code blocks with the appropriate language specified.
-6. Do not add libraries or packages that the user has not requested.
-7. If the question is about an unrelated topic, answer in one or two sentences.
-</rules>
+async function pedirJson(url, opciones, errorPorDefecto) {
+  const resp = await fetch(url, opciones)
+  let datos
+  try {
+    datos = await resp.json()
+  } catch {
+    datos = null
+  }
+  if (!resp.ok || (datos && typeof datos.error === 'string')) {
+    throw new Error(
+      typeof datos?.error === 'string' ? datos.error : errorPorDefecto
+    )
+  }
+  return datos
+}
 
-<examples>
-<example>
-<user>How do I list hidden files in Linux?</user>
-<response>
-Use \`ls -a\`. For more details: \`ls -la\`.
+export function obtenerEstado() {
+  return pedirJson('/api/estado', undefined, 'No se pudo consultar el estado de Ollama.')
+}
 
-\`\`\`bash
-ls -la ~
-\`\`\`
-
-Hidden files start with a dot, such as \`.bashrc\`.
-</response>
-</example>
-
-<example>
-<user>How do I filter a list in C#?</user>
-<response>
-Use LINQ and \`Where\`:
-
-\`\`\`csharp
-var pares = numeros.Where(n => n % 2 == 0).ToList();
-\`\`\`
-
-You need \`using System.Linq;\`.
-</response>
-</example>
-
-<example>
-<user>What does the \`fs.readAll()\` function in Node do?</user>
-<response>
-That function does not exist in Node. I'm not sure which function you mean.
-To read an entire file, use \`fs.readFile\` or \`fs.promises.readFile\`.
-</response>
-</example>
-
-<example>
-<user>How do I create a loop?</user>
-<response>Which programming language? That way, I can give you the exact syntax.</response>
-</example>
-</examples>`
-export const normalizarSystem = (texto) => {
-  if (
-    texto === 'Responde en español.' ||
-    texto === SYSTEM
+export async function obtenerModelos() {
+  const datos = await pedirJson(
+    '/api/modelos',
+    undefined,
+    'No se pudieron leer los modelos.'
   )
-    return SYSTEM
-  return typeof texto === 'string' ? texto : SYSTEM
-}
-export async function obtenerEstado() {
-  const resp = await fetch('/api/estado')
-  if (!resp.ok) throw new Error('No se pudo consultar el estado de Ollama.')
-  return resp.json()
-}
-export const obtenerModelos = async () => {
-  const resp = await fetch('/api/modelos')
-  let datos
-  try {
-    datos = await resp.json()
-  } catch {
-    datos = null
-  }
-  if (!resp.ok || (datos && typeof datos.error === 'string'))
-    throw new Error(
-      typeof datos?.error === 'string'
-        ? datos.error
-        : 'No se pudieron leer los modelos.'
-    )
   return Array.isArray(datos) ? datos : []
 }
-export const obtenerPs = async () => {
-  const resp = await fetch('/api/ps')
-  let datos
-  try {
-    datos = await resp.json()
-  } catch {
-    datos = null
-  }
-  if (!resp.ok || (datos && typeof datos.error === 'string'))
-    throw new Error(
-      typeof datos?.error === 'string'
-        ? datos.error
-        : 'No se pudieron leer los modelos en memoria.'
-    )
+
+export async function obtenerPs() {
+  const datos = await pedirJson(
+    '/api/ps',
+    undefined,
+    'No se pudieron leer los modelos en memoria.'
+  )
   return Array.isArray(datos) ? datos : []
 }
+
 export const enviarChat = (peticion, signal) => {
   return fetch('/api/chat', {
     method: 'POST',
@@ -120,23 +56,16 @@ export const enviarChat = (peticion, signal) => {
     signal,
   })
 }
-export const exportarCharla = async (mensajes) => {
-  const resp = await fetch('/api/exportar', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages: mensajes }),
-  })
-  let datos
-  try {
-    datos = await resp.json()
-  } catch {
-    datos = {}
-  }
-  if (!resp.ok)
-    throw new Error(
-      typeof datos?.error === 'string'
-        ? datos.error
-        : 'No se pudo guardar el archivo.'
-    )
-  return datos
+
+export async function exportarCharla(mensajes) {
+  const datos = await pedirJson(
+    '/api/exportar',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: mensajes }),
+    },
+    'No se pudo guardar el archivo.'
+  )
+  return datos ?? {}
 }
