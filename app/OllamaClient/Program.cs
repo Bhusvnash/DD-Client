@@ -39,5 +39,16 @@ app.UseLimiteExportacion();
 
 app.MapOllamaEndpoints();
 app.MapExportacionEndpoints();
+MapFallbacks(app);
 
 app.Run();
+
+public partial class Program
+{
+	internal static void MapFallbacks(WebApplication app)
+	{
+		app.MapFallback("/api/{**ruta}", () =>
+			Results.Json(new { error = "Ruta no encontrada." }, statusCode: StatusCodes.Status404NotFound));
+		app.MapFallbackToFile("index.html");
+	}
+}
