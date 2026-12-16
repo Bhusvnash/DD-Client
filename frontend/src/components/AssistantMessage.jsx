@@ -2,9 +2,10 @@
  * Componente que renderiza la respuesta del asistente virtual con soporte para Markdown y gestión de errores.
  */
 // src/components/AssistantMessage.jsx
+import { memo } from 'react'
 import { useMarkdown } from '../hooks/useMarkdown'
 
-export default function AssistantMessage({ content, error }) {
+export default memo(function AssistantMessage({ content, error }) {
   const html = useMarkdown(content)
 
   return (
@@ -17,4 +18,4 @@ export default function AssistantMessage({ content, error }) {
       {error && <p className="error-respuesta">{error}</p>}
     </article>
   )
-}
+})

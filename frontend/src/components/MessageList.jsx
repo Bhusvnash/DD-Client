@@ -21,20 +21,21 @@ export default function MessageList() {
 
   function handleCopy(e) {
     const btn = e.target.closest('.btn-copiar')
-    if (!btn) return
+    if (!btn || !navigator.clipboard?.writeText) return
     const code =
-      btn.dataset.code ??
-      btn.closest('.bloque-codigo')?.querySelector('code')?.textContent ??
-      ''
+      btn.closest('.bloque-codigo')?.querySelector('code')?.textContent ?? ''
     const label = btn.querySelector('.btn-copiar-texto')
-    navigator.clipboard.writeText(code).then(() => {
-      if (label) {
-        label.textContent = '¡Copiado!'
-        setTimeout(() => {
-          label.textContent = 'Copiar'
-        }, 1500)
-      }
-    })
+    navigator.clipboard
+      .writeText(code)
+      .then(() => {
+        if (label) {
+          label.textContent = '¡Copiado!'
+          setTimeout(() => {
+            label.textContent = 'Copiar'
+          }, 1500)
+        }
+      })
+      .catch(() => {})
   }
 
   return (

@@ -8,6 +8,16 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] })
   ],
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:5750',
+        changeOrigin: true,
+      },
+    },
+  },
   build: {
     outDir: '../app/OllamaClient/wwwroot',
     emptyOutDir: true,

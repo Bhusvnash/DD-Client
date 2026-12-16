@@ -11,7 +11,12 @@ import {
   useEffect,
   useCallback,
 } from 'react'
-import { exportarCharla } from '../services/api'
+import {
+  exportarCharla,
+  hayTextoEnMensajes,
+  obtenerEstado,
+  obtenerModelos,
+} from '../services/api'
 import DiscardModal from '../components/DiscardModal'
 import ExportDialog from '../components/ExportDialog'
 
@@ -21,7 +26,8 @@ const INITIAL = {
   mensajes: [],
   sinExportar: false,
   generando: false,
-  ollamaActivo: false,
+  estadoOllama: 'cargando',
+  ollamaUrl: '',
   hayModelos: false,
   modelos: [],
   modeloActual: '',
@@ -29,12 +35,18 @@ const INITIAL = {
 
 function reducer(state, action) {
   switch (action.type) {
-    case 'SET_OLLAMA':
-      return { ...state, ollamaActivo: action.activo }
+    case 'SET_OLLAMA_CARGANDO':
+      return { ...state, estadoOllama: 'cargando' }
 
-    case 'SET_MODELOS': {
+    case 'SET_OLLAMA_INACTIVO':
+      return {
+        ...state,
+        estadoOllama: 'inactivo',
+        ...(action.url !== undefined ? { ollamaUrl: action.url } : {}),
+      }
+
+    case 'SET_OLLAMA_ACTIVO': {
       const modeloValido = action.modelos.includes(state.modeloActual)
-
       const modeloActual = modeloValido
         ? state.modeloActual
         : action.preferido && action.modelos.includes(action.preferido)
@@ -43,24 +55,30 @@ function reducer(state, action) {
 
       return {
         ...state,
+        estadoOllama: 'activo',
+        ollamaUrl: action.url ?? state.ollamaUrl,
         modelos: action.modelos,
         hayModelos: action.modelos.length > 0,
         modeloActual,
       }
     }
+
     case 'SET_MODELO':
       return { ...state, modeloActual: action.modelo }
+
     case 'ADD_USER_MSG':
       return {
         ...state,
         mensajes: [...state.mensajes, { role: 'user', content: action.texto }],
         sinExportar: true,
       }
+
     case 'ADD_ASSISTANT_MSG':
       return {
         ...state,
         mensajes: [...state.mensajes, { role: 'assistant', content: '' }],
       }
+
     case 'UPDATE_LAST_ASSISTANT':
       return {
         ...state,
@@ -71,6 +89,7 @@ function reducer(state, action) {
         ),
         sinExportar: true,
       }
+
     case 'SET_ASSISTANT_ERROR':
       return {
         ...state,
@@ -80,50 +99,82 @@ function reducer(state, action) {
             : m
         ),
       }
+
     case 'SET_GENERANDO':
       return { ...state, generando: action.valor }
+
     case 'VACIAR':
       return { ...state, mensajes: [], sinExportar: false, generando: false }
+
     case 'MARCAR_EXPORTADA':
       return { ...state, sinExportar: false }
-    case 'RESTAURAR':
-      return {
-        ...state,
-        mensajes: action.mensajes,
-        sinExportar: action.sinExportar,
-      }
+
     default:
       return state
   }
 }
 
 function hayCharlaSinExportar(state) {
-  return (
-    Boolean(state.sinExportar) &&
-    state.mensajes.some(
-      (m) =>
-        (m.role === 'user' || m.role === 'assistant') &&
-        typeof m.content === 'string' &&
-        m.content.trim() !== ''
-    )
-  )
+  return Boolean(state.sinExportar) && hayTextoEnMensajes(state.mensajes)
 }
 
 export function ChatProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, INITIAL)
   const controladorRef = useRef(null)
   const permitirSalidaRef = useRef(false)
+  const consultaIdRef = useRef(0)
+  const exportandoRef = useRef(false)
 
   // Estado del modal de descarte (RF-11)
   const [descarteAbierto, setDescarteAbierto] = useState(false)
   const [descarteAccion, setDescarteAccion] = useState(null) // 'nueva' | 'recargar'
 
-  // Estado del modal de exportación (RF-09)
+  // Estado de exportación y su modal (RF-09)
+  const [exportando, setExportando] = useState(false)
   const [exportModalAbierto, setExportModalAbierto] = useState(false)
   const [exportRuta, setExportRuta] = useState('')
   const [exportError, setExportError] = useState('')
 
   const tieneSinExportar = hayCharlaSinExportar(state)
+
+  const cargarEstadoOllama = useCallback(async () => {
+    const id = ++consultaIdRef.current
+    try {
+      const datos = await obtenerEstado()
+      if (consultaIdRef.current !== id) return
+
+      const url = typeof datos?.baseUrl === 'string' ? datos.baseUrl : ''
+      const activo = datos?.ollama === 'activo' || datos?.ollama === 'iniciado'
+      if (!activo) {
+        dispatch({ type: 'SET_OLLAMA_INACTIVO', url })
+        return
+      }
+
+      const modelos = await obtenerModelos()
+      if (consultaIdRef.current !== id) return
+      const nombres = modelos
+        .map((m) => m?.name || m?.model || '')
+        .filter(Boolean)
+      dispatch({
+        type: 'SET_OLLAMA_ACTIVO',
+        url,
+        modelos: nombres,
+        preferido: '',
+      })
+    } catch {
+      if (consultaIdRef.current !== id) return
+      dispatch({ type: 'SET_OLLAMA_INACTIVO' })
+    }
+  }, [])
+
+  useEffect(() => {
+    cargarEstadoOllama()
+  }, [cargarEstadoOllama])
+
+  const reintentarOllama = useCallback(() => {
+    dispatch({ type: 'SET_OLLAMA_CARGANDO' })
+    cargarEstadoOllama()
+  }, [cargarEstadoOllama])
 
   const vaciarCharla = useCallback(() => {
     if (controladorRef.current) {
@@ -131,7 +182,7 @@ export function ChatProvider({ children }) {
       controladorRef.current = null
     }
     dispatch({ type: 'VACIAR' })
-  }, [dispatch])
+  }, [])
 
   const pedirDescarte = useCallback((accion) => {
     setDescarteAccion(accion)
@@ -154,9 +205,12 @@ export function ChatProvider({ children }) {
       return
     }
     vaciarCharla()
-  }, [descarteAccion, dispatch, vaciarCharla])
+  }, [descarteAccion, vaciarCharla])
 
   const exportar = useCallback(async () => {
+    if (exportandoRef.current) return false
+    exportandoRef.current = true
+    setExportando(true)
     setExportError('')
     try {
       const datos = await exportarCharla(state.mensajes)
@@ -167,13 +221,18 @@ export function ChatProvider({ children }) {
     } catch (err) {
       setExportError(err.message)
       return false
+    } finally {
+      exportandoRef.current = false
+      setExportando(false)
     }
-  }, [state.mensajes, dispatch])
+  }, [state.mensajes])
 
   const exportarDesdeDescarte = useCallback(async () => {
-    setDescarteAbierto(false)
-    setDescarteAccion(null)
-    await exportar()
+    const ok = await exportar()
+    if (ok) {
+      setDescarteAbierto(false)
+      setDescarteAccion(null)
+    }
   }, [exportar])
 
   const ejecutarNuevaCharla = useCallback(() => {
@@ -215,22 +274,17 @@ export function ChatProvider({ children }) {
         state,
         dispatch,
         controladorRef,
-        pedirDescarte,
-        cancelarDescarte,
-        confirmarDescarte,
         exportar,
-        exportarDesdeDescarte,
-        ejecutarNuevaCharla,
-        hayCharlaSinExportar: () => hayCharlaSinExportar(state),
-        exportModalAbierto,
-        cerrarExportModal: () => setExportModalAbierto(false),
-        exportRuta,
+        exportando,
         exportError,
+        ejecutarNuevaCharla,
+        reintentarOllama,
       }}
     >
       {children}
       <DiscardModal
         abierto={descarteAbierto}
+        exportando={exportando}
         onCancelar={cancelarDescarte}
         onExportar={exportarDesdeDescarte}
         onConfirmar={confirmarDescarte}

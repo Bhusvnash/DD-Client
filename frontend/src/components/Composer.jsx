@@ -4,20 +4,29 @@
 // src/components/Composer.jsx
 import { useState, useRef } from 'react'
 import { useChat } from '../contexts/ChatContext'
-import { enviarChat } from '../services/api'
+import { enviarChat, mensajeConTexto } from '../services/api'
+import { leerAjustesStorage } from '../services/settings'
 
-export default function Composer({ ajustes }) {
+const INTERVALO_CHUNKS_MS = 60
+
+export default function Composer() {
   const [texto, setTexto] = useState('')
   const textareaRef = useRef(null)
   const { state, dispatch, controladorRef } = useChat()
 
-  const puedeEnviar = state.ollamaActivo && state.hayModelos && !state.generando
+  const puedeEnviar =
+    state.estadoOllama === 'activo' && state.hayModelos && !state.generando
 
   async function enviar() {
-    if (!puedeEnviar || texto.trim() === '') return
+    if (!puedeEnviar || controladorRef.current || texto.trim() === '') return
 
     const textoLimpio = texto
     setTexto('')
+    if (textareaRef.current) {
+      textareaRef.current.style.height = ''
+    }
+
+    const ajustes = leerAjustesStorage()
 
     dispatch({ type: 'ADD_USER_MSG', texto: textoLimpio })
     dispatch({ type: 'ADD_ASSISTANT_MSG' })
@@ -26,26 +35,84 @@ export default function Composer({ ajustes }) {
     const controller = new AbortController()
     controladorRef.current = controller
 
-    // Armar petición (equivalente a armarPeticion() de chat.js)
     const mensajesParaApi = [
       ...state.mensajes,
       { role: 'user', content: textoLimpio },
     ]
-      .filter((m) => typeof m.content === 'string' && m.content.trim() !== '')
+      .filter(mensajeConTexto)
       .map((m) => ({ role: m.role, content: m.content }))
 
     const peticion = {
       model: state.modeloActual,
       messages: mensajesParaApi,
     }
-    if (ajustes?.system?.trim()) peticion.system = ajustes.system
+    if (ajustes.system?.trim()) peticion.system = ajustes.system
     const options = {}
-    if (ajustes?.temperature !== null && ajustes?.temperature !== undefined) options.temperature = ajustes.temperature
-    if (ajustes?.num_ctx !== null && ajustes?.num_ctx !== undefined) options.num_ctx = ajustes.num_ctx
+    if (ajustes.temperature !== null && ajustes.temperature !== undefined) {
+      options.temperature = ajustes.temperature
+    }
+    if (ajustes.num_ctx !== null && ajustes.num_ctx !== undefined) {
+      options.num_ctx = ajustes.num_ctx
+    }
     if (Object.keys(options).length) peticion.options = options
+
+    let pendiente = ''
+    let timerId = null
+
+    const flushPendiente = () => {
+      if (timerId !== null) {
+        clearTimeout(timerId)
+        timerId = null
+      }
+      if (pendiente && controladorRef.current === controller) {
+        const trozo = pendiente
+        pendiente = ''
+        dispatch({ type: 'UPDATE_LAST_ASSISTANT', chunk: trozo })
+      } else {
+        pendiente = ''
+      }
+    }
+
+    const encolarChunk = (chunk) => {
+      pendiente += chunk
+      if (timerId === null) {
+        timerId = setTimeout(() => {
+          timerId = null
+          if (pendiente && controladorRef.current === controller) {
+            const trozo = pendiente
+            pendiente = ''
+            dispatch({ type: 'UPDATE_LAST_ASSISTANT', chunk: trozo })
+          }
+        }, INTERVALO_CHUNKS_MS)
+      }
+    }
+
+    const procesarLineas = (lineas) => {
+      for (const linea of lineas) {
+        const txt = linea.trim()
+        if (!txt) continue
+        let obj
+        try {
+          obj = JSON.parse(txt)
+        } catch {
+          continue
+        }
+        if (typeof obj.error === 'string' && obj.error) {
+          flushPendiente()
+          if (controladorRef.current === controller) {
+            dispatch({ type: 'SET_ASSISTANT_ERROR', error: obj.error })
+          }
+          continue
+        }
+        const chunk = obj.message?.content ?? ''
+        if (chunk) encolarChunk(chunk)
+      }
+    }
 
     try {
       const resp = await enviarChat(peticion, controller.signal)
+      if (controladorRef.current !== controller) return
+
       if (!resp.ok || !resp.body) {
         let datos = {}
         try {
@@ -53,13 +120,15 @@ export default function Composer({ ajustes }) {
         } catch {
           datos = {}
         }
-        dispatch({
-          type: 'SET_ASSISTANT_ERROR',
-          error:
-            typeof datos.error === 'string'
-              ? datos.error
-              : 'No se pudo obtener la respuesta.',
-        })
+        if (controladorRef.current === controller) {
+          dispatch({
+            type: 'SET_ASSISTANT_ERROR',
+            error:
+              typeof datos.error === 'string'
+                ? datos.error
+                : 'No se pudo obtener la respuesta.',
+          })
+        }
         return
       }
 
@@ -74,35 +143,32 @@ export default function Composer({ ajustes }) {
         buffer += decoder.decode(value, { stream: true })
         const lineas = buffer.split(/\r?\n/)
         buffer = lineas.pop() ?? ''
-
-        for (const linea of lineas) {
-          const txt = linea.trim()
-          if (!txt) continue
-          let obj
-          try {
-            obj = JSON.parse(txt)
-          } catch {
-            continue
-          }
-          if (typeof obj.error === 'string' && obj.error) {
-            dispatch({ type: 'SET_ASSISTANT_ERROR', error: obj.error })
-            continue
-          }
-          const chunk = obj.message?.content ?? ''
-          if (chunk) {
-            dispatch({ type: 'UPDATE_LAST_ASSISTANT', chunk })
-          }
-        }
+        procesarLineas(lineas)
       }
+
+      const restante = buffer + decoder.decode()
+      if (restante) {
+        procesarLineas(restante.split(/\r?\n/))
+      }
+      flushPendiente()
     } catch (error) {
-      if (error?.name === 'AbortError') return
+      flushPendiente()
+      if (error?.name === 'AbortError' || controladorRef.current !== controller) {
+        return
+      }
       dispatch({
         type: 'SET_ASSISTANT_ERROR',
         error: 'Se cortó la conexión con Ollama.',
       })
     } finally {
-      dispatch({ type: 'SET_GENERANDO', valor: false })
-      controladorRef.current = null
+      if (timerId !== null) {
+        clearTimeout(timerId)
+        timerId = null
+      }
+      if (controladorRef.current === controller) {
+        controladorRef.current = null
+        dispatch({ type: 'SET_GENERANDO', valor: false })
+      }
     }
   }
 
