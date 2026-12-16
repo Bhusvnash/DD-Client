@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using OllamaClient.Endpoints;
+using OllamaClient.Middleware;
 using OllamaClient.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,6 +32,7 @@ builder.Services.AddHttpClient<OllamaApi>((sp, http) =>
 
 var app = builder.Build();
 
+app.UseMiddleware<HostGuardMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseLimiteExportacion();
