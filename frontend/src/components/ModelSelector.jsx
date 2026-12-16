@@ -1,7 +1,6 @@
 /**
- * Componente selector de modelos de Ollama que permite elegir el modelo activo para la conversación.
+ * Selector del modelo activo de Ollama para la conversación en curso.
  */
-// src/components/ModelSelector.jsx
 import { useChat } from '../contexts/ChatContext'
 
 export default function ModelSelector() {
@@ -10,7 +9,7 @@ export default function ModelSelector() {
 
   return (
     <label className="selector-wrap">
-      <span className="visually-hidden">Modelo</span>
+      <span className="visually-hidden">Modelo activo</span>
       <select
         className="selector-modelo"
         disabled={generando || estadoOllama !== 'activo' || !hayModelos}
@@ -19,11 +18,15 @@ export default function ModelSelector() {
           dispatch({ type: 'SET_MODELO', modelo: e.target.value })
         }
       >
-        {modelos.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
+        {!hayModelos ? (
+          <option value="">Sin modelos</option>
+        ) : (
+          modelos.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))
+        )}
       </select>
     </label>
   )

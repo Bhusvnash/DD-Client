@@ -1,8 +1,6 @@
 /**
- * Componente que muestra el indicador de estado de la conexión con Ollama en el pie de la barra lateral.
+ * Indicador de estado de conexión con Ollama mostrando la URL real configurada.
  */
-// src/components/OllamaStatus.jsx
-
 const TEXTOS = {
   activo: 'Ollama conectado',
   cargando: 'Comprobando Ollama...',
@@ -18,13 +16,17 @@ export default function OllamaStatus({ estado, url, oculta }) {
         : ''
   const host = url
     ? url.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
-    : '127.0.0.1:11434'
+    : 'Sin URL configurada'
 
   return (
-    <div className={`estado-ollama${claseEstado}`} id="estado-ollama">
+    <div
+      className={`estado-ollama${claseEstado}`}
+      id="estado-ollama"
+      title={`${TEXTOS[estado] ?? TEXTOS.inactivo} (${host})`}
+    >
       <span className="punto" id="punto-ollama" aria-hidden="true" />
       {!oculta && (
-        <div>
+        <div className="estado-ollama-info">
           <div id="texto-ollama">{TEXTOS[estado] ?? TEXTOS.inactivo}</div>
           <div className="host" id="host-ollama">
             {host}

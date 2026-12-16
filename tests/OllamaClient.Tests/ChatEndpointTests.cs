@@ -87,6 +87,38 @@ public class ChatEndpointTests
 		Assert.Equal(ndjson, await resp.Content.ReadAsStringAsync());
 	}
 
+	[Fact]
+	public async Task GetDetalleModelo_SinNombre_Devuelve400Json()
+	{
+		await using var servidor = await IniciarServidorAsync(_ => new HttpResponseMessage(HttpStatusCode.OK));
+
+		var resp = await servidor.Cliente.GetAsync("/api/modelos/detalle");
+
+		Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+		Assert.False(string.IsNullOrWhiteSpace(await LeerErrorAsync(resp)));
+	}
+
+	[Fact]
+	public async Task PostDetenerModelo_ValidaYResponde200()
+	{
+		await using var servidor = await IniciarServidorAsync(_ =>
+			new HttpResponseMessage(HttpStatusCode.OK)
+			{
+				Content = new StringContent("""{"done":true}""", Encoding.UTF8, "application/json")
+			});
+
+		using var vacio = new StringContent("""{"model":""}""", Encoding.UTF8, "application/json");
+		var respVacio = await servidor.Cliente.PostAsync("/api/modelos/detener", vacio);
+		Assert.Equal(HttpStatusCode.BadRequest, respVacio.StatusCode);
+
+		using var valido = new StringContent("""{"model":"qwen2.5:7b"}""", Encoding.UTF8, "application/json");
+		var respOk = await servidor.Cliente.PostAsync("/api/modelos/detener", valido);
+		Assert.Equal(HttpStatusCode.OK, respOk.StatusCode);
+		using var doc = JsonDocument.Parse(await respOk.Content.ReadAsStringAsync());
+		Assert.True(doc.RootElement.GetProperty("detenido").GetBoolean());
+		Assert.Equal("qwen2.5:7b", doc.RootElement.GetProperty("model").GetString());
+	}
+
 	private static StringContent CrearPeticionValida() =>
 		new("""{"model":"qwen2.5:7b","messages":[{"role":"user","content":"hola"}]}""", Encoding.UTF8, "application/json");
 
@@ -98,15 +130,17 @@ public class ChatEndpointTests
 
 	private static async Task<ServidorPrueba> IniciarServidorAsync(Func<HttpRequestMessage, HttpResponseMessage> handler)
 	{
+		var tempDir = Path.Combine(Path.GetTempPath(), "OllamaClient.Tests_" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(tempDir);
+
 		var builder = WebApplication.CreateBuilder();
 		builder.WebHost.UseUrls("http://127.0.0.1:0");
+		var config = new ConfiguracionLocal(Path.Combine(tempDir, "config.json"), "http://127.0.0.1:11434");
+		builder.Services.AddSingleton(config);
 		builder.Services.AddSingleton(_ =>
 		{
-			var http = new HttpClient(new HandlerFalso(handler))
-			{
-				BaseAddress = new Uri("http://127.0.0.1:11434")
-			};
-			return new OllamaApi(http);
+			var http = new HttpClient(new HandlerFalso(handler));
+			return new OllamaApi(http, config);
 		});
 
 		var app = builder.Build();
@@ -114,7 +148,7 @@ public class ChatEndpointTests
 		await app.StartAsync();
 
 		var cliente = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
-		return new ServidorPrueba(app, cliente);
+		return new ServidorPrueba(app, cliente, tempDir);
 	}
 
 	private sealed class HandlerFalso(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
@@ -123,7 +157,7 @@ public class ChatEndpointTests
 			Task.FromResult(responder(request));
 	}
 
-	private sealed class ServidorPrueba(WebApplication app, HttpClient cliente) : IAsyncDisposable
+	private sealed class ServidorPrueba(WebApplication app, HttpClient cliente, string tempDir) : IAsyncDisposable
 	{
 		public HttpClient Cliente { get; } = cliente;
 
@@ -132,6 +166,8 @@ public class ChatEndpointTests
 			Cliente.Dispose();
 			await app.StopAsync();
 			await app.DisposeAsync();
+			if (Directory.Exists(tempDir))
+				Directory.Delete(tempDir, recursive: true);
 		}
 	}
 }

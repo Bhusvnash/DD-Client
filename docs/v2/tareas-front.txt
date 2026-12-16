@@ -49,7 +49,7 @@ Contexto rápido
 
 [FIX-10] Quitar SYSTEM personal hardcodeado y reemplazo oculto
 - Archivos: frontend/src/services/api.js, frontend/src/services/settings.js
-- Qué hacer: Borrar la constante `SYSTEM` con perfil personal y eliminar `normalizarSystem`. Usar los valores por defecto configurables de `localStorage` (fábrica: system vacío, temperature null, num_ctx null, keep_alive "10m").
+- Qué hacer: Borrar la constante `SYSTEM` con perfil personal y eliminar `normalizarSystem`. Usar los valores por defecto configurables de `localStorage` (fábrica: system `"Eres un asistente experto y preciso. Responde en español de forma clara, directa y estructurada, adaptando el detalle al nivel de la pregunta. Incluye ejemplos breves y concretos cuando ayuden a entender la solución; si falta contexto o no estás seguro de algo, indícalo en lugar de suponerlo."`, temperature null, num_ctx null, keep_alive "10m").
 
 [FIX-11] Estado vacío sin modelos + bloqueo doble clic en Exportar
 - Archivos: frontend/src/pages/ChatPage.jsx, frontend/src/contexts/ChatContext.jsx
@@ -86,7 +86,7 @@ A) Parámetro keep_alive (default 10 minutos)
 B) Valores por defecto configurables y Presets (localStorage)
 -------------------------------------------------------------
 - Claves recomendadas en `localStorage`:
-  - `ollamaClient.v2.defaults`: `{ system: "", temperature: null, num_ctx: null, keep_alive: "10m" }`
+  - `ollamaClient.v2.defaults`: `{ system: "Eres un asistente experto y preciso. Responde en español de forma clara, directa y estructurada, adaptando el detalle al nivel de la pregunta. Incluye ejemplos breves y concretos cuando ayuden a entender la solución; si falta contexto o no estás seguro de algo, indícalo en lugar de suponerlo.", temperature: null, num_ctx: null, keep_alive: "10m" }`
   - `ollamaClient.v2.presets`: lista de presets `{ id, nombre, modelo, system, temperature, num_ctx, keep_alive }`
 - En `/configuracion`:
   - Permitir guardar los valores actuales como "Valores por defecto" (para nuevas pestañas/sesiones) y tener botón para "Restablecer valores de fábrica".
@@ -105,7 +105,9 @@ D) Ver detalles del modelo al seleccionarlo
 - El backend expone: `GET /api/modelos/detalle?nombre=<modelo>`
   - Respuesta `200`: `{ nombre, familia, familias, tamanoParametros, cuantizacion, formato, contextLength, capabilities, parametros }`
   - Error `404` / `502` / `504`: `{ error: "..." }`
-- En el chat (`/`), cuando el usuario selecciona o cambia de modelo (o carga modelos iniciales), consultar este endpoint (evitando llamadas repetidas innecesarias si ya se tiene cacheado en memoria de la sesión para ese modelo) y mostrar una ficha/panel o popover claro y discreto con los detalles técnicos del modelo (familia, parámetros, cuantización, contexto máximo, capacidades). Manejar estado de carga y error en español.
+- En el chat (`/`), al seleccionar o cambiar de modelo (y al cargar el modelo inicial), consultar este endpoint (evitando llamadas repetidas si ya está cacheado en memoria de la sesión) y mostrar una notificación flotante (toast) con autocierre en ~5 s y botón para cerrarla manualmente, con el resumen técnico (nombre, familia, tamaño de parámetros, cuantización y `contextLength`).
+- En `/configuracion`, mostrar la ficha técnica completa del modelo activo (familia, tamaño de parámetros, cuantización, formato, `contextLength`, `capabilities` y `parametros`), reutilizando la caché de sesión.
+- Manejar estado de carga y error en español sin interrumpir la charla en curso.
 
 E) Recursos del PC y botón Detener modelo (/configuracion)
 ----------------------------------------------------------
@@ -162,6 +164,6 @@ I) Tiempo de respuesta pequeño al final del mensaje del agente
 ===================================================
 
 1. `npm run lint` sin errores ni warnings nuevos.
-2. Pruebas unitarias en Vitest (`useMarkdown`, parser NDJSON, reducer/edición de `ChatContext`, defaults/presets de `settings.js` con `keep_alive: "10m"`).
+2. Pruebas unitarias en Vitest (`useMarkdown`, parser NDJSON, reducer/edición de `ChatContext`, defaults/presets de `settings.js` con `system` genérico de fábrica y `keep_alive: "10m"`).
 3. `npm run build` exitoso generando los estáticos en `app/OllamaClient/wwwroot/`.
 4. Comprobar en DevTools (Network) que no hay peticiones fuera de `127.0.0.1` (sin CDNs ni fuentes externas).

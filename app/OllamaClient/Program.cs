@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using OllamaClient.Endpoints;
 using OllamaClient.Middleware;
 using OllamaClient.Services;
@@ -9,25 +8,25 @@ builder.WebHost.UseUrls("http://127.0.0.1:5750");
 
 // Configuración: appsettings.json y, por encima, la variable de entorno Ollama__BaseUrl
 builder.Services
-		.AddOptions<OllamaOptions>()
-		.Bind(builder.Configuration.GetSection(OllamaOptions.Seccion))
-		.Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _),
-							"Ollama:BaseUrl no es una URL válida (ej. http://127.0.0.1:11434).")
-		.ValidateOnStart();
+	.AddOptions<OllamaOptions>()
+	.Bind(builder.Configuration.GetSection(OllamaOptions.Seccion))
+	.Validate(o => ConfiguracionLocal.IntentarValidarUrl(o.BaseUrl, out _, out _),
+		"Ollama:BaseUrl no es una URL válida (ej. http://127.0.0.1:11434).")
+	.ValidateOnStart();
 
 builder.Services
-		.AddOptions<ExportacionOptions>()
-		.Bind(builder.Configuration.GetSection(ExportacionOptions.Seccion))
-		.Validate(o => o.LimiteBytes > 0, "Exportacion:LimiteBytes debe ser mayor que 0.")
-		.ValidateOnStart();
+	.AddOptions<ExportacionOptions>()
+	.Bind(builder.Configuration.GetSection(ExportacionOptions.Seccion))
+	.Validate(o => o.LimiteBytes > 0, "Exportacion:LimiteBytes debe ser mayor que 0.")
+	.ValidateOnStart();
 
+builder.Services.AddSingleton<ConfiguracionLocal>();
 builder.Services.AddSingleton<Exportacion>();
+builder.Services.AddSingleton<RecursosSistema>();
 
-builder.Services.AddHttpClient<OllamaApi>((sp, http) =>
+builder.Services.AddHttpClient<OllamaApi>(http =>
 {
-		var opciones = sp.GetRequiredService<IOptions<OllamaOptions>>().Value;
-		http.BaseAddress = new Uri(opciones.BaseUrl);
-		http.Timeout = Timeout.InfiniteTimeSpan;
+	http.Timeout = Timeout.InfiniteTimeSpan;
 });
 
 var app = builder.Build();
@@ -37,7 +36,9 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseLimiteExportacion();
 
+app.MapConfiguracionEndpoints();
 app.MapOllamaEndpoints();
+app.MapRecursosEndpoints();
 app.MapExportacionEndpoints();
 MapFallbacks(app);
 

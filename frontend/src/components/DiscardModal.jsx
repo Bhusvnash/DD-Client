@@ -1,11 +1,11 @@
 /**
  * Diálogo modal de aviso de charla sin exportar (RF-11).
  */
-// src/components/DiscardModal.jsx
 import { useEffect } from 'react'
 
 export default function DiscardModal({
   abierto,
+  accion,
   exportando,
   onCancelar,
   onExportar,
@@ -22,6 +22,11 @@ export default function DiscardModal({
 
   if (!abierto) return null
 
+  const textoConfirmar =
+    accion?.tipo === 'recargar'
+      ? 'Salir / Recargar'
+      : 'Descartar y continuar'
+
   return (
     <div
       className="modal-fondo"
@@ -30,17 +35,29 @@ export default function DiscardModal({
       role="dialog"
       aria-labelledby="titulo-sin-exportar"
       aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancelar()
+      }}
     >
       <div className="modal-dialogo">
-        <div className="modal-contenido">
+        <div className="modal-contenido" onClick={(e) => e.stopPropagation()}>
           <div className="modal-cabecera">
             <h5 className="modal-titulo" id="titulo-sin-exportar">
               Charla sin exportar
             </h5>
+            <button
+              type="button"
+              className="modal-cerrar"
+              aria-label="Cerrar"
+              onClick={onCancelar}
+            >
+              ×
+            </button>
           </div>
           <div className="modal-cuerpo">
             <p className="modal-texto">
-              Esta charla tiene mensajes que no están en un archivo. Si continúas, se pierden.
+              Esta charla tiene cambios sin guardar en disco. Si continúas, se
+              perderán.
             </p>
           </div>
           <div className="modal-pie">
@@ -67,7 +84,7 @@ export default function DiscardModal({
               id="btn-confirmar-descarte"
               onClick={onConfirmar}
             >
-              Salir / Recargar
+              {textoConfirmar}
             </button>
           </div>
         </div>

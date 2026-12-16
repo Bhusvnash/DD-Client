@@ -4,7 +4,7 @@ Un chat local para conversar con los modelos de Ollama desde el navegador, con s
 
 ---
 
-## v2 (en curso)
+## v2 (MVP oficial orientado a bajos recursos)
 
 | Archivo | Contenido |
 | --- | --- |

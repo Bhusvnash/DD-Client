@@ -189,7 +189,7 @@ Carga y parsea la charla identificada por `id`.
 
 | Clave | Propósito | Estructura JSON |
 | --- | --- | --- |
-| `ollamaClient.v2.defaults` | Valores por defecto configurables al abrir pestaña nueva o pulsar "Restablecer". | `{ "system": "", "temperature": null, "num_ctx": null, "keep_alive": "10m" }` |
+| `ollamaClient.v2.defaults` | Valores por defecto configurables al abrir pestaña nueva o pulsar "Restablecer". | `{ "system": "Eres un asistente experto y preciso. Responde en español de forma clara, directa y estructurada, adaptando el detalle al nivel de la pregunta. Incluye ejemplos breves y concretos cuando ayuden a entender la solución; si falta contexto o no estás seguro de algo, indícalo en lugar de suponerlo.", "temperature": null, "num_ctx": null, "keep_alive": "10m" }` |
 | `ollamaClient.v2.presets` | Lista de presets con nombre creados por el usuario. | `[{ "id": "uuid", "nombre": "C# rápido", "modelo": "qwen2.5:7b", "system": "...", "temperature": 0.2, "num_ctx": 8192, "keep_alive": "10m" }]` |
 
 *(Los ajustes activos de la pestaña siguen pudiendo sobrescribirse en `sessionStorage` o cargarse desde `ollamaClient.v2.defaults` al iniciar la sesión.)*
@@ -224,7 +224,7 @@ Sin pruebas pesadas de estrés/rendimiento; foco en corrección de lógica, pars
 - **`ChatContext.test.js`:**
   - Reducer de mensajes, `sinExportar`, edición de mensaje del usuario (actualiza texto y descarta turnos posteriores) y cálculo de `hayCharlaSinExportar`.
 - **`settings.test.js`:**
-  - Valores iniciales por defecto (`keep_alive: "10m"`, `system: ""`, `temperature: null`, `num_ctx: null`), CRUD de presets en `localStorage` y tolerancia a JSON corrupto.
+  - Valores iniciales por defecto (`keep_alive: "10m"`, `system` genérico de fábrica, `temperature: null`, `num_ctx: null`), CRUD de presets en `localStorage` y tolerancia a JSON corrupto.
 
 ---
 

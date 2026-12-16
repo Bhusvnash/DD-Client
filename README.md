@@ -1,5 +1,7 @@
 # DD-Client
 
+> **Versión actual:** `v2.0.0` — MVP oficial orientado a bajos recursos.
+
 Cliente web local para chatear con los modelos instalados en tu [Ollama](https://ollama.com). Permite elegir y cambiar de modelo, ver la respuesta en streaming, ajustar el system prompt y parámetros, renderizar markdown con bloques de código copiables, y exportar la charla completa a un archivo `.md`.
 
 El servidor está hecho en **C# con .NET 10 y ASP.NET Core Minimal API**; el front es una **SPA en React 19 + Vite**. Solo escucha en `127.0.0.1:5750` — todo corre en tu máquina, sin cuentas ni conexión externa.

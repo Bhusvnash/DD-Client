@@ -32,7 +32,7 @@ El usuario puede consultar y cambiar la URL base de Ollama desde `/configuracion
 Los parámetros por defecto y presets reutilizables se guardan en `localStorage`, incluyendo `keep_alive`.
 
 - **CA1:** Los ajustes editables son: `system` (texto libre), `temperature` (0 a 2 o vacío), `num_ctx` (entero ≥ 256 o vacío) y `keep_alive` (por defecto `"10m"`, p. ej. `"5m"`, `"10m"`, `"1h"`, `"0"`, `"-1"`).
-- **CA2:** Si el usuario no definió defaults propios, `system` arranca vacío, `temperature` y `num_ctx` arrancan vacíos (usa el default del modelo) y `keep_alive` arranca en `"10m"`.
+- **CA2:** Si el usuario no definió defaults propios, `system` arranca con un prompt genérico de fábrica de un párrafo (editable y borrable por el usuario: `"Eres un asistente experto y preciso. Responde en español de forma clara, directa y estructurada, adaptando el detalle al nivel de la pregunta. Incluye ejemplos breves y concretos cuando ayuden a entender la solución; si falta contexto o no estás seguro de algo, indícalo en lugar de suponerlo."`), `temperature` y `num_ctx` arrancan vacíos (usa el default del modelo) y `keep_alive` arranca en `"10m"`.
 - **CA3:** El usuario puede guardar su configuración actual como **valores por defecto** para nuevas sesiones/pestañas en `localStorage` y restablecer los defaults de fábrica cuando quiera.
 - **CA4:** El usuario puede crear, aplicar, actualizar y eliminar **presets con nombre** en `localStorage` (`nombre`, `modelo` opcional, `system`, `temperature`, `num_ctx`, `keep_alive`).
 - **CA5:** Cada envío a `POST /api/chat` incluye `keep_alive` cuando tenga valor configurado.

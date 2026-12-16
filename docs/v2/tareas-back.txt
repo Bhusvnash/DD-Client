@@ -1,0 +1,138 @@
+TAREAS BACKEND V2 — DD-Client (C# .NET 10 Minimal API)
+=========================================================
+
+Contexto rápido
+---------------
+- Proyecto backend en: app/OllamaClient/
+- Proyecto de pruebas en: tests/OllamaClient.Tests/ (xUnit)
+- API HTTP local escucha en: http://127.0.0.1:5750
+- Plataformas objetivo: Windows 11 x64 y CachyOS (Linux x64)
+- Restricciones obligatorias:
+  1. Todos los errores HTTP deben responder JSON `{ "error": "..." }` en español.
+  2. Funcionamiento 100% offline, sin base de datos y sin auto-arranque de Ollama (nunca ejecutar `systemctl`, `ollama serve` ni comandos del sistema para iniciar Ollama).
+  3. Persistencia local: `config.json` en `%LOCALAPPDATA%\ollamaClient\` (Windows) o `~/.local/share/ollamaClient/` (Linux); charlas `.md` en `<Documentos>/ollamaClient/`.
+  4. Debes dejar el proyecto pasando `dotnet test` y listo para `dotnet publish` autocontenido (`win-x64` y `linux-x64`).
+
+
+=========================================================
+1. ESTADO DE FIXES HEREDADOS DE V1 (BACKEND)
+=========================================================
+
+Ya implementados en el código actual (validar y mantener):
+
+[FIX-01] Protección contra DNS rebinding
+- Archivos: app/OllamaClient/Middleware/HostGuardMiddleware.cs, Program.cs, appsettings.json
+- Estado: Implementado (`HostGuardMiddleware` antes de `UseStaticFiles`, `AllowedHosts` en `appsettings.json`, responde `403` JSON si `Host` != `127.0.0.1:5750` o `localhost:5750`).
+- Pendiente: Agregar pruebas unitarias en `tests/OllamaClient.Tests/HostGuardMiddlewareTests.cs`.
+
+[FIX-03] Fallback SPA y 404 JSON para /api/*
+- Archivos: app/OllamaClient/Program.cs (`MapFallbacks`), tests/OllamaClient.Tests/SpaFallbackTests.cs
+- Estado: Implementado. Validar y mantener.
+
+[FIX-05] ContentRootPath relativo al ejecutable publicado
+- Archivos: app/OllamaClient/Program.cs (`CrearOpcionesHost`), tests/OllamaClient.Tests/ContentRootTests.cs
+- Estado: Implementado. Validar y mantener.
+
+[FIX-07] Balanceo de cercas Markdown por estado
+- Archivo: app/OllamaClient/Services/Exportacion.cs (`BalancearCercas`), tests/OllamaClient.Tests/ExportacionTests.cs
+- Estado: Implementado (soporta `` ` `` y `~` de largo >= 3 y cercas anidadas). Validar y mantener.
+
+[FIX-13] Unificación de consultas a Ollama y helpers de error
+- Archivos: app/OllamaClient/Services/OllamaApi.cs (`ObtenerListaModelosAsync`), app/OllamaClient/Endpoints/RespuestasApi.cs
+- Estado: Implementado. Reutilizar estos helpers en los nuevos endpoints y métodos sin duplicar lógica.
+
+[FIX-15] Manejo de JsonException y propagación de errores de Ollama en POST /api/chat
+- Archivos: app/OllamaClient/Endpoints/OllamaEndpoints.cs (`TransmitirChat`, `LeerErrorOllamaAsync`), tests/OllamaClient.Tests/ChatEndpointTests.cs
+- Estado: Implementado. Validar y mantener.
+
+Pendiente en repositorio:
+
+[FIX-14] Retirar artefactos compilados de Git
+- Qué hacer: Sacar `app/OllamaClient/wwwroot/` del índice de Git (`git rm -r --cached app/OllamaClient/wwwroot`) y asegurar que `.gitignore` lo ignore (pedir confirmación al usuario antes de ejecutar comandos destructivos/git si aplica).
+
+
+=========================================================
+2. NUEVAS FUNCIONALIDADES A IMPLEMENTAR EN BACKEND
+=========================================================
+
+A) GET /api/estado con URL real configurada (RF-V2-01)
+-------------------------------------------------------
+- Archivos: app/OllamaClient/Models/EstadoOllama.cs, app/OllamaClient/Services/OllamaApi.cs
+- Qué hacer:
+  1. Agregar `BaseUrl` al record `EstadoOllama`: `{ ollama, version, baseUrl, detalle }`.
+  2. Actualizar `ObtenerEstadoAsync` para incluir la URL configurada vigente desde `ConfiguracionLocal.ObtenerUrlBase()`.
+  3. Mantener `ollama` en `"activo"` o `"inactivo"` (nunca ejecutar comandos del sistema operativo).
+
+B) URL de Ollama configurable persistida en config.json (RF-V2-02)
+------------------------------------------------------------------
+- Archivos nuevos: app/OllamaClient/Services/ConfiguracionLocal.cs, app/OllamaClient/Endpoints/ConfiguracionEndpoints.cs
+- Archivos a modificar: app/OllamaClient/Services/OllamaApi.cs, app/OllamaClient/Program.cs
+- Qué hacer:
+  1. Crear `ConfiguracionLocal`: lee y escribe atómicamente (`.tmp` + `File.Move(..., overwrite: true)`) con `SemaphoreSlim(1, 1)` en `%LOCALAPPDATA%\ollamaClient\config.json` (Windows) o `~/.local/share/ollamaClient/config.json` (Linux). Si no existe el archivo, usar `Ollama:BaseUrl` de `IConfiguration` (`appsettings.json` / variable de entorno `Ollama__BaseUrl`).
+  2. Crear `ConfiguracionEndpoints`:
+     - `GET /api/configuracion` -> `200` `{ ollamaBaseUrl }`.
+     - `PUT /api/configuracion` -> recibe `{ ollamaBaseUrl }`, valida URI absoluta con esquema `http` o `https` (sin espacios ni texto vacío), normaliza con `TrimEnd('/')`, persiste en `config.json` y responde `200` `{ ollamaBaseUrl }`; si es inválida responde `400` `{ error }` sin sobrescribir la vigente.
+  3. Actualizar `OllamaApi` y `Program.cs`: construir URLs absolutas por petición usando `ConfiguracionLocal.ObtenerUrlBase()` (sin recrear `HttpClient`), de modo que los cambios apliquen de inmediato a `/api/estado`, `/api/modelos`, `/api/ps`, `/api/chat`, detalle y detener sin reiniciar el servidor.
+  4. Registrar `ConfiguracionLocal` y `app.MapConfiguracionEndpoints()` en `Program.cs`.
+
+C) Parámetro keep_alive en POST /api/chat (RF-V2-03)
+----------------------------------------------------
+- Archivos: app/OllamaClient/Models/PeticionChat.cs, app/OllamaClient/Services/OllamaApi.cs
+- Qué hacer:
+  1. Agregar `KeepAlive` (`[JsonPropertyName("keep_alive")] string? KeepAlive`) a `PeticionChat`.
+  2. Reenviar `keep_alive` en `PeticionChatOllama` dentro de `EnviarChatAsync` cuando no sea nulo ni vacío (`[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`).
+
+D) Detalles técnicos del modelo (RF-V2-04)
+------------------------------------------
+- Archivo nuevo: app/OllamaClient/Models/DetalleModelo.cs
+- Archivos a modificar: app/OllamaClient/Services/OllamaApi.cs, app/OllamaClient/Endpoints/OllamaEndpoints.cs
+- Qué hacer:
+  1. Crear DTO `DetalleModelo` con `{ nombre, familia, familias, tamanoParametros, cuantizacion, formato, contextLength, capabilities, parametros }`.
+  2. Añadir `ObtenerDetalleModeloAsync(string nombre, CancellationToken ct)` en `OllamaApi`: llamar a `POST /api/show` de Ollama con `{ "model": nombre }` y mapear los campos (incluyendo `contextLength` desde `model_info` y `capabilities`/`parametros` si Ollama los devuelve).
+  3. Registrar `GET /api/modelos/detalle?nombre=<modelo>` en `OllamaEndpoints`: devolver `400` si falta `nombre`, `404` si Ollama responde 404 para ese modelo, `502`/`504` si Ollama falla o tarda.
+
+E) Recursos del PC y detener modelo en memoria (RF-V2-05)
+---------------------------------------------------------
+- Archivos nuevos: app/OllamaClient/Services/RecursosSistema.cs, app/OllamaClient/Endpoints/RecursosEndpoints.cs
+- Archivos a modificar: app/OllamaClient/Services/OllamaApi.cs, app/OllamaClient/Endpoints/OllamaEndpoints.cs, app/OllamaClient/Program.cs
+- Qué hacer:
+  1. Crear `RecursosSistema`:
+     - Linux: leer `/proc/meminfo` (RAM) y tomar dos muestras de `/proc/stat` separadas ~150 ms (CPU).
+     - Windows: P/Invoke `GlobalMemoryStatusEx` (RAM) y `GetSystemTimes` con ~150 ms entre muestras (CPU). Sin dependencias externas ni de GPU.
+  2. Crear `RecursosEndpoints`: `GET /api/recursos` -> `200` `{ cpuPorcentaje, ramUsadaBytes, ramTotalBytes, ramPorcentaje }` o `500` `{ error }` si falla la lectura de métricas.
+  3. Añadir `DetenerModeloAsync(string model, CancellationToken ct)` en `OllamaApi`: enviar `POST /api/generate` a Ollama con `{ "model": model, "keep_alive": 0 }`.
+  4. Registrar `POST /api/modelos/detener` en `OllamaEndpoints`: recibe `{ model }`, responde `400` si `model` viene vacío, `200` `{ detenido: true, model }` al completarse, o `502`/`504` si Ollama falla o tarda.
+  5. Registrar `RecursosSistema` y `app.MapRecursosEndpoints()` en `Program.cs`.
+
+F) Exportar con título, actualizar por ID, listar y cargar charlas .md (RF-V2-06)
+---------------------------------------------------------------------------------
+- Archivos: app/OllamaClient/Models/PeticionExportar.cs, app/OllamaClient/Services/Exportacion.cs, app/OllamaClient/Endpoints/ExportacionEndpoints.cs
+- Qué hacer:
+  1. Actualizar `PeticionExportar.cs`:
+     - `PeticionExportar`: `{ id?, titulo, messages }`.
+     - `RespuestaExportar`: `{ id, titulo, archivo, ruta, bytes }`.
+     - Agregar `ResumenCharla` (`{ id, archivo, titulo, fechaModificacion, bytes }`) y `CharlaCargada` (`{ id, archivo, titulo, messages }`).
+  2. Actualizar `Exportacion.cs`:
+     - Generar `id` con formato `yyyy-MM-dd_HH-mm-ss` (hora local; con sufijo `-2`, `-3` si ya existe otro archivo en ese segundo) y guardar `<id>_<slug-titulo>.md`.
+     - Sanitizar `titulo` a `slug`: minúsculas, sin acentos/diacríticos, reemplazar símbolos fuera de `[a-z0-9-]` por `-`, colapsar guiones repetidos, recortar guiones en extremos, máximo 60 caracteres, fallback `"charla"` si queda vacío y evitar nombres reservados de Windows.
+     - Guardado/renombrado atómico por `id`: buscar `<id>.md` o `<id>_*.md`, escribir `.tmp`, mover a `<id>_<slug-nuevo>.md` (`overwrite: true`) y eliminar el archivo anterior de ese `id` si cambió de nombre (sin duplicar archivos y manteniendo compatibilidad con archivos v1 `<id>.md`).
+     - Implementar listado de `.md` en `<Documentos>/ollamaClient/` (v1 y v2), ordenado del más reciente al más antiguo.
+     - Implementar parser `.md` -> turnos `user`/`assistant`: recorrer línea a línea manteniendo el estado de cerca de código abierta (carácter y longitud >= 3) para ignorar `## Usuario` / `## Asistente` dentro de bloques de código abiertos, preservando saltos internos del mensaje.
+  3. Actualizar `ExportacionEndpoints.cs`:
+     - `POST /api/exportar`: validar `titulo` obligatorio (no vacío tras limpiar espacios -> `400`) y, si viene `id`, validar formato `^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:-\d+)?$` (`400` si no cumple).
+     - Añadir `GET /api/charlas` -> lista `ResumenCharla`.
+     - Añadir `GET /api/charlas/{id}` -> validar `id` contra el patrón estricto (`400` si no cumple; bloquea `..`, `/`, `\`) y devolver `404` `{ error }` si no existe archivo con ese `id`.
+
+
+=========================================================
+3. VERIFICACIÓN Y PRUEBAS REQUERIDAS EN BACKEND
+=========================================================
+
+1. Pruebas unitarias en `tests/OllamaClient.Tests/` (xUnit):
+   - Crear `HostGuardMiddlewareTests.cs`: acepta `127.0.0.1:5750` y `localhost:5750`; responde `403` JSON con otros `Host` o sin `Host`.
+   - Crear `ConfiguracionLocalTests.cs`: fallback a `appsettings.json` cuando no existe `config.json`; rechazo de URLs inválidas (`ftp://`, relativas, vacías); lectura tras escritura atómica.
+   - Crear `CharlasEndpointTests.cs`: rechaza `id` con path traversal (`../`, espacios, nombres arbitrarios) con `400`; devuelve `404` JSON si el `id` no existe.
+   - Ampliar `ExportacionTests.cs`: agregar `SlugTitulo`, `GuardarYRenombrarPorId` y `ParsearMarkdown` (manteniendo `ArmarMarkdown` y `BalancearCercas`).
+   - Ampliar `OllamaApiTests.cs`: probar `ObtenerEstadoAsync` (incluyendo `baseUrl`), `ObtenerDetalleModeloAsync` (`/api/show` y propagación `404`/`502`), `DetenerModeloAsync` (`keep_alive: 0` a `/api/generate`) y `EnviarChatAsync` (`keep_alive` informado + `[system] + messages`).
+2. Ejecutar `dotnet test` con todas las pruebas en verde.
+3. Publicar ejecutables autocontenidos (`dotnet publish -c Release --self-contained true -p:PublishSingleFile=true`) para `win-x64` y `linux-x64` verificando que sirvan `wwwroot` desde cualquier directorio de trabajo.

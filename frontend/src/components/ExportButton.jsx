@@ -1,12 +1,11 @@
 /**
- * Componente que renderiza el botón de exportar (RF-09).
+ * Botón superior de exportación de charla.
  */
-// src/components/ExportButton.jsx
 import { useChat } from '../contexts/ChatContext'
 import { hayTextoEnMensajes } from '../services/api'
 
 export default function ExportButton() {
-  const { state, exportar, exportando, exportError } = useChat()
+  const { state, abrirExportar, exportando, exportError } = useChat()
 
   const hayTexto = hayTextoEnMensajes(state.mensajes)
 
@@ -17,10 +16,10 @@ export default function ExportButton() {
         className="btn-exportar"
         id="btn-exportar"
         disabled={!hayTexto || exportando}
-        onClick={exportar}
+        onClick={abrirExportar}
       >
         <i className="bi bi-download" aria-hidden="true" />{' '}
-        {exportando ? 'Exportando...' : 'Exportar'}
+        <span>{exportando ? 'Exportando...' : 'Exportar'}</span>
       </button>
 
       {exportError && (
