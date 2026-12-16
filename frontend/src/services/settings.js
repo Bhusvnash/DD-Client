@@ -3,15 +3,15 @@
  * almacenados en sessionStorage.
  */
 // src/services/settings.js
-import { SYSTEM_POR_DEFECTO, normalizarSystem } from './api'
+import { SYSTEM , normalizarSystem } from './api'
 
 export const CLAVE_AJUSTES = 'ollamaClient.ajustes'
 
-export function leerAjustesStorage() {
+export const leerAjustesStorage=()=> {
   try {
     const datos = JSON.parse(sessionStorage.getItem(CLAVE_AJUSTES))
     if (!datos || typeof datos !== 'object')
-      return { system: SYSTEM_POR_DEFECTO, temperature: 0.2, num_ctx: 4096 }
+      return { system: SYSTEM, temperature: 0.2, num_ctx: 4096 }
     return {
       system: normalizarSystem(datos.system),
       temperature:
@@ -28,6 +28,6 @@ export function leerAjustesStorage() {
             : 4096,
     }
   } catch {
-    return { system: SYSTEM_POR_DEFECTO, temperature: 0.2, num_ctx: 4096 }
+    return { system: SYSTEM, temperature: 0.2, num_ctx: 4096 }
   }
 }

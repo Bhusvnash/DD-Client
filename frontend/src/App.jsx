@@ -16,6 +16,6 @@ export default function App() {
           <Route path="/configuracion" element={<ConfigPage />} />
         </Routes>
       </ChatProvider>
-    </BrowserRouter>
+    </BrowserRouter> 
   )
 }

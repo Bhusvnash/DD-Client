@@ -3,7 +3,7 @@
  */
 // src/services/api.js
 
-export const SYSTEM_POR_DEFECTO = `<role>
+export const SYSTEM = `<role>
 You are a technical programming and systems assistant. You answer quick questions
 about syntax, commands, and development concepts, acting like a search engine
 that explains things. Respond in Spanish unless discussing a technical concept.
@@ -67,52 +67,20 @@ To read an entire file, use \`fs.readFile\` or \`fs.promises.readFile\`.
 <response>Which programming language? That way, I can give you the exact syntax.</response>
 </example>
 </examples>`
-
-const SYSTEM_VIEJO = [
-  '<role>',
-  'Eres un ayudante capaz. Resuelves dudas de programación y también preguntas generales.',
-  '</role>',
-  '<instructions>',
-  'Responde en español, directo y claro. La primera frase ya debe contestar.',
-  'Cuando sirva, entrega el código completo y correcto, y explica solo lo que no se entiende al leerlo.',
-  'Si hay varias formas, usa la más simple que resuelva el problema y nómbrala en una línea.',
-  'Deja en su idioma original los nombres de código, los comandos y los términos técnicos.',
-  '</instructions>',
-  '<constraints>',
-  'No des rodeos, introducciones ni cierres de cortesía.',
-  'No repitas la pregunta ni hagas un resumen final, salvo que te lo pidan.',
-  'Si falta un dato sin el cual no puedes responder, pregunta solo por ese dato.',
-  '</constraints>',
-].join('\n')
-
-const SYSTEM_ANTERIOR = [
-  '<role>',
-  'Eres un asistente de código general.',
-  '</role>',
-  '<instructions>',
-  'Tu trabajo es responder las preguntas de la manera más corta y simple.',
-  'Prioriza el código.',
-  'Responde siempre en español, a menos que sea un término técnico.',
-  '</instructions>',
-].join('\n')
-
-export function normalizarSystem(texto) {
+export const normalizarSystem = (texto) => {
   if (
     texto === 'Responde en español.' ||
-    texto === SYSTEM_ANTERIOR ||
-    texto === SYSTEM_VIEJO
+    texto === SYSTEM
   )
-    return SYSTEM_POR_DEFECTO
-  return typeof texto === 'string' ? texto : SYSTEM_POR_DEFECTO
+    return SYSTEM
+  return typeof texto === 'string' ? texto : SYSTEM
 }
-
 export async function obtenerEstado() {
   const resp = await fetch('/api/estado')
   if (!resp.ok) throw new Error('No se pudo consultar el estado de Ollama.')
   return resp.json()
 }
-
-export async function obtenerModelos() {
+export const obtenerModelos = async () => {
   const resp = await fetch('/api/modelos')
   let datos
   try {
@@ -128,8 +96,7 @@ export async function obtenerModelos() {
     )
   return Array.isArray(datos) ? datos : []
 }
-
-export async function obtenerPs() {
+export const obtenerPs = async () => {
   const resp = await fetch('/api/ps')
   let datos
   try {
@@ -145,8 +112,7 @@ export async function obtenerPs() {
     )
   return Array.isArray(datos) ? datos : []
 }
-
-export function enviarChat(peticion, signal) {
+export const enviarChat = (peticion, signal) => {
   return fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -154,8 +120,7 @@ export function enviarChat(peticion, signal) {
     signal,
   })
 }
-
-export async function exportarCharla(mensajes) {
+export const exportarCharla = async (mensajes) => {
   const resp = await fetch('/api/exportar', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

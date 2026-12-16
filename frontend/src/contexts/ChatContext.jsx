@@ -31,16 +31,23 @@ function reducer(state, action) {
   switch (action.type) {
     case 'SET_OLLAMA':
       return { ...state, ollamaActivo: action.activo }
-    case 'SET_MODELOS':
+
+    case 'SET_MODELOS': {
+      const modeloValido = action.modelos.includes(state.modeloActual)
+
+      const modeloActual = modeloValido
+        ? state.modeloActual
+        : action.preferido && action.modelos.includes(action.preferido)
+          ? action.preferido
+          : (action.modelos[0] ?? '')
+
       return {
         ...state,
         modelos: action.modelos,
         hayModelos: action.modelos.length > 0,
-        modeloActual:
-          action.preferido && action.modelos.includes(action.preferido)
-            ? action.preferido
-            : (action.modelos[0] ?? ''),
+        modeloActual,
       }
+    }
     case 'SET_MODELO':
       return { ...state, modeloActual: action.modelo }
     case 'ADD_USER_MSG':
@@ -179,7 +186,7 @@ export function ChatProvider({ children }) {
 
   // Interceptar F5 y Ctrl+R / Cmd+R (RF-11 CA1)
   useEffect(() => {
-    function onKeyDown(evento) {
+    const onKeyDown = (evento) => {
       const recarga =
         evento.key === 'F5' ||
         ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === 'r')

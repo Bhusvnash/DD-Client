@@ -17,7 +17,7 @@ export default function ChatPage() {
   const ajustes = leerAjustesStorage()
 
   useEffect(() => {
-    async function cargar() {
+    const cargar = async () => {
       try {
         const datos = await obtenerEstado()
         const activo = datos.ollama === 'activo' || datos.ollama === 'iniciado'
