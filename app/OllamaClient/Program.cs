@@ -3,7 +3,7 @@ using OllamaClient.Endpoints;
 using OllamaClient.Middleware;
 using OllamaClient.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(CrearOpcionesHost(args, AppContext.BaseDirectory));
 
 builder.WebHost.UseUrls("http://127.0.0.1:5750");
 
@@ -45,6 +45,11 @@ app.Run();
 
 public partial class Program
 {
+	internal static WebApplicationOptions CrearOpcionesHost(string[] args, string baseDirectory) =>
+		Directory.Exists(Path.Combine(baseDirectory, "wwwroot"))
+			? new WebApplicationOptions { Args = args, ContentRootPath = baseDirectory }
+			: new WebApplicationOptions { Args = args };
+
 	internal static void MapFallbacks(WebApplication app)
 	{
 		app.MapFallback("/api/{**ruta}", () =>
