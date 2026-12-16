@@ -1,12 +1,19 @@
 /**
- * Panel de rendimiento y modelos: recursos del equipo (CPU/RAM), modelos cargados en memoria con botón Detener
- * y ficha técnica del modelo activo.
+ * Panel de rendimiento y modelos: recursos del equipo (CPU/RAM), tabla de todos los modelos instalados
+ * (activos en memoria primero, con botón Detener solo en los activos) y ficha técnica del modelo activo.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { MotionConfig, motion } from 'motion/react'
 import { useChat } from '../contexts/ChatContext'
-import { detenerModelo, obtenerPs, obtenerRecursos } from '../services/api'
+import {
+  detenerModelo,
+  obtenerEstadoModelos,
+  obtenerRecursos,
+} from '../services/api'
 import { formatearExpira, formatearTamano } from '../utils/format'
 import DecryptedText from '../components/DecryptedText'
+
+const RESORTE_FILA = { type: 'spring', bounce: 0, duration: 0.4 }
 
 function claseMedidor(porcentaje) {
   if (typeof porcentaje !== 'number') return ''
@@ -25,7 +32,7 @@ export default function PerformancePage() {
 
   const [recursos, setRecursos] = useState(null)
   const [errorRecursos, setErrorRecursos] = useState('')
-  const [modelosPs, setModelosPs] = useState([])
+  const [modelosEstado, setModelosEstado] = useState([])
   const [errorPs, setErrorPs] = useState('')
   const [cargando, setCargando] = useState(true)
   const [deteniendoModelo, setDeteniendoModelo] = useState('')
@@ -36,7 +43,7 @@ export default function PerformancePage() {
     setErrorDetener('')
     const [resRec, resPs] = await Promise.allSettled([
       obtenerRecursos(),
-      obtenerPs(),
+      obtenerEstadoModelos(),
     ])
 
     if (resRec.status === 'fulfilled') {
@@ -50,12 +57,12 @@ export default function PerformancePage() {
     }
 
     if (resPs.status === 'fulfilled') {
-      setModelosPs(resPs.value)
+      setModelosEstado(resPs.value)
       setErrorPs('')
     } else {
-      setModelosPs([])
+      setModelosEstado([])
       setErrorPs(
-        resPs.reason?.message ?? 'No se pudieron leer los modelos en memoria.'
+        resPs.reason?.message ?? 'No se pudieron leer los modelos.'
       )
     }
 
@@ -67,7 +74,7 @@ export default function PerformancePage() {
     async function cargarInicial() {
       const [resRec, resPs] = await Promise.allSettled([
         obtenerRecursos(),
-        obtenerPs(),
+        obtenerEstadoModelos(),
       ])
       if (cancelado) return
 
@@ -83,12 +90,12 @@ export default function PerformancePage() {
       }
 
       if (resPs.status === 'fulfilled') {
-        setModelosPs(resPs.value)
+        setModelosEstado(resPs.value)
         setErrorPs('')
       } else {
-        setModelosPs([])
+        setModelosEstado([])
         setErrorPs(
-          resPs.reason?.message ?? 'No se pudieron leer los modelos en memoria.'
+          resPs.reason?.message ?? 'No se pudieron leer los modelos.'
         )
       }
 
@@ -126,6 +133,8 @@ export default function PerformancePage() {
       ? Math.max(0, Math.min(100, recursos.ramPorcentaje))
       : null
 
+  const totalActivos = modelosEstado.filter((m) => m.activo).length
+
   return (
     <div className="contenido pagina-contenido bento-grid">
       <div className="cabecera-seccion">
@@ -137,8 +146,8 @@ export default function PerformancePage() {
           />
           <h1 className="titulo-pagina">Recursos del equipo e inspección</h1>
           <p className="subtitulo">
-            Monitor de CPU/RAM, modelos cargados en memoria y ficha del modelo
-            activo.
+            Monitor de CPU/RAM, estado de los modelos instalados y ficha del
+            modelo activo.
           </p>
         </div>
 
@@ -149,7 +158,7 @@ export default function PerformancePage() {
           onClick={cargarTodo}
         >
           <i
-            className={`bi bi-arrow-clockwise${cargando ? ' girando' : ''}`}
+            className={`ph-duotone ph-arrow-clockwise${cargando ? ' girando' : ''}`}
             aria-hidden="true"
           />{' '}
           {cargando ? 'Actualizando...' : 'Actualizar'}
@@ -205,65 +214,99 @@ export default function PerformancePage() {
         )}
       </section>
 
-      {/* Bloque 2: Modelos en memoria */}
+      {/* Bloque 2: Modelos (activos primero) */}
       <section className="tarjeta">
         <div className="tarjeta-cabecera">
-          <h2 className="tarjeta-titulo">Modelos en memoria</h2>
+          <h2 className="tarjeta-titulo">Modelos</h2>
+          {modelosEstado.length > 0 && (
+            <span className="resumen-modelos valor-mono">
+              {totalActivos} en memoria · {modelosEstado.length} instalados
+            </span>
+          )}
         </div>
 
         {errorDetener && <p className="error-campo">{errorDetener}</p>}
         {errorPs && <p className="error-ps">{errorPs}</p>}
-        {!errorPs && !cargando && modelosPs.length === 0 && (
-          <p className="vacio-ps">No hay modelos cargados en memoria.</p>
+        {!errorPs && !cargando && modelosEstado.length === 0 && (
+          <p className="vacio-ps">No hay modelos instalados.</p>
         )}
 
-        {!errorPs && modelosPs.length > 0 && (
-          <div className="table-responsive">
-            <table className="tabla-ps">
-              <thead>
-                <tr>
-                  <th>Modelo</th>
-                  <th>Tamaño</th>
-                  <th>VRAM</th>
-                  <th>Contexto</th>
-                  <th>Expira</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {modelosPs.map((m, i) => {
-                  const nombre = m.name ?? m.model ?? ''
-                  const deteniendo = deteniendoModelo === nombre
-                  return (
-                    <tr key={nombre || i}>
-                      <td className="valor-mono">{nombre || '—'}</td>
-                      <td className="valor-mono">{formatearTamano(m.size)}</td>
-                      <td className="valor-mono">
-                        {formatearTamano(m.size_vram)}
-                      </td>
-                      <td className="valor-mono">{m.context_length ?? '—'}</td>
-                      <td className="valor-mono">
-                        {formatearExpira(m.expires_at)}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-bento btn-bento-peligro"
-                          disabled={!nombre || Boolean(deteniendoModelo)}
-                          onClick={() => manejarDetenerModelo(nombre)}
-                        >
-                          {deteniendo ? 'Deteniendo...' : 'Detener'}
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+        {!errorPs && modelosEstado.length > 0 && (
+          <MotionConfig reducedMotion="user">
+            <div className="table-responsive">
+              <table className="tabla-ps tabla-modelos">
+                <thead>
+                  <tr>
+                    <th>Estado</th>
+                    <th>Modelo</th>
+                    <th>Tamaño</th>
+                    <th>VRAM</th>
+                    <th>Contexto</th>
+                    <th>Expira</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {modelosEstado.map((m) => {
+                    const deteniendo = deteniendoModelo === m.nombre
+                    const meta = [m.familia, m.tamanoParametros, m.cuantizacion]
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <motion.tr
+                        key={m.nombre}
+                        layout="position"
+                        transition={RESORTE_FILA}
+                        className={m.activo ? 'fila-activa' : 'fila-inactiva'}
+                      >
+                        <td>
+                          <span
+                            className={`estado-modelo${m.activo ? ' activo' : ''}`}
+                          >
+                            <span className="punto-modelo" aria-hidden="true" />
+                            {m.activo ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="modelo-nombre valor-mono">
+                            {m.nombre}
+                          </span>
+                          {meta && (
+                            <span className="modelo-meta valor-mono">{meta}</span>
+                          )}
+                        </td>
+                        <td className="valor-mono">{formatearTamano(m.tamano)}</td>
+                        <td className="valor-mono">
+                          {m.activo ? formatearTamano(m.sizeVram) : '—'}
+                        </td>
+                        <td className="valor-mono">
+                          {m.activo ? (m.contextLength ?? '—') : '—'}
+                        </td>
+                        <td className="valor-mono">
+                          {m.activo ? formatearExpira(m.expiraEn) : '—'}
+                        </td>
+                        <td>
+                          {m.activo && (
+                            <button
+                              type="button"
+                              className="btn-bento btn-bento-peligro"
+                              disabled={Boolean(deteniendoModelo)}
+                              onClick={() => manejarDetenerModelo(m.nombre)}
+                            >
+                              <i className="ph-duotone ph-stop" aria-hidden="true" />{' '}
+                              {deteniendo ? 'Deteniendo...' : 'Detener'}
+                            </button>
+                          )}
+                        </td>
+                      </motion.tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </MotionConfig>
         )}
       </section>
-
       {/* Bloque 3: Ficha técnica del modelo activo */}
       <section className="tarjeta">
         <div className="tarjeta-cabecera">

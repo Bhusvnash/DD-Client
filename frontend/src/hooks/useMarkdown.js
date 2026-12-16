@@ -73,7 +73,7 @@ renderer.code = function (token) {
     `<div class="bloque-codigo">` +
     `<div class="bloque-cabecera">${etiqueta}` +
     `<button type="button" class="btn-copiar">` +
-    `<i class="bi bi-clipboard" aria-hidden="true"></i>` +
+    `<i class="ph-duotone ph-clipboard" aria-hidden="true"></i>` +
     `<span class="btn-copiar-texto">Copiar</span></button></div>` +
     `<pre><code class="hljs${lenguaje ? ` language-${lenguaje}` : ''}">${codigo}</code></pre></div>`
   )

@@ -109,6 +109,39 @@ public class OllamaApiTests
 	}
 
 	[Fact]
+	public async Task ObtenerEstadoModelosAsync_UneTagsYPs_ActivosPrimero()
+	{
+		var tempDir = CrearTempDir();
+		try
+		{
+			using var config = new ConfiguracionLocal(Path.Combine(tempDir, "config.json"), "http://127.0.0.1:11434");
+			var api = CrearOllamaApi(config, req =>
+			{
+				var json = req.RequestUri?.AbsolutePath == "/api/ps"
+					? """{ "models": [ { "name": "zeta:1b", "model": "zeta:1b", "size": 900, "digest": "z", "size_vram": 800, "context_length": 4096, "expires_at": "2030-01-01T00:00:00Z" } ] }"""
+					: """{ "models": [ { "name": "alfa:3b", "model": "alfa:3b", "size": 100, "digest": "a" }, { "name": "zeta:1b", "model": "zeta:1b", "size": 900, "digest": "z", "details": { "family": "llama", "parameter_size": "1B", "quantization_level": "Q4_K_M" } } ] }""";
+				return RespuestaJson(HttpStatusCode.OK, json);
+			});
+
+			var estado = await api.ObtenerEstadoModelosAsync(CancellationToken.None);
+
+			Assert.Equal(2, estado.Count);
+			Assert.Equal("zeta:1b", estado[0].Nombre);
+			Assert.True(estado[0].Activo);
+			Assert.Equal(800, estado[0].SizeVram);
+			Assert.Equal(4096, estado[0].ContextLength);
+			Assert.Equal("llama", estado[0].Familia);
+			Assert.Equal("alfa:3b", estado[1].Nombre);
+			Assert.False(estado[1].Activo);
+			Assert.Null(estado[1].SizeVram);
+		}
+		finally
+		{
+			LimpiarTempDir(tempDir);
+		}
+	}
+
+	[Fact]
 	public async Task ObtenerModelosAsync_ErrorHttpOllama_LanzaOllamaExcepcion502()
 	{
 		var tempDir = CrearTempDir();

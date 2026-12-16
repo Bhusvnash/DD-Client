@@ -65,6 +65,48 @@ public class OllamaApi(HttpClient http, ConfiguracionLocal configuracion)
 	public Task<List<Modelo>> ObtenerModelosEnMemoriaAsync(CancellationToken ct) =>
 		ObtenerListaModelosAsync("/api/ps", ct);
 
+	/// <summary>
+	/// Une <c>/api/tags</c> (instalados) con <c>/api/ps</c> (en memoria). Activos primero, luego por nombre.
+	/// Un modelo que aparece en <c>/api/ps</c> pero no en <c>/api/tags</c> también se incluye.
+	/// </summary>
+	public async Task<List<EstadoModelo>> ObtenerEstadoModelosAsync(CancellationToken ct)
+	{
+		var instaladosTarea = ObtenerModelosAsync(ct);
+		var activosTarea = ObtenerModelosEnMemoriaAsync(ct);
+		await Task.WhenAll(instaladosTarea, activosTarea);
+
+		var activos = activosTarea.Result
+			.GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+			.ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+		var resultado = new List<EstadoModelo>();
+		foreach (var m in instaladosTarea.Result)
+		{
+			activos.TryGetValue(m.Name, out var enMemoria);
+			resultado.Add(CrearEstadoModelo(m, enMemoria));
+			if (enMemoria is not null)
+				activos.Remove(m.Name);
+		}
+
+		// Cargados en memoria que /api/tags no lista.
+		resultado.AddRange(activos.Values.Select(m => CrearEstadoModelo(m, m)));
+
+		return [.. resultado
+			.OrderByDescending(m => m.Activo)
+			.ThenBy(m => m.Nombre, StringComparer.OrdinalIgnoreCase)];
+	}
+
+	private static EstadoModelo CrearEstadoModelo(Modelo baseInfo, Modelo? enMemoria) => new(
+		baseInfo.Name,
+		enMemoria is not null,
+		enMemoria?.Size ?? baseInfo.Size,
+		enMemoria?.SizeVram,
+		enMemoria?.ContextLength,
+		enMemoria?.ExpiresAt,
+		baseInfo.Details?.Family,
+		baseInfo.Details?.ParameterSize,
+		baseInfo.Details?.QuantizationLevel);
+
 	private async Task<List<Modelo>> ObtenerListaModelosAsync(string ruta, CancellationToken ct)
 	{
 		using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);

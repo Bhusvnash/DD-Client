@@ -71,6 +71,15 @@ export async function obtenerPs() {
   return Array.isArray(datos) ? datos : []
 }
 
+export async function obtenerEstadoModelos() {
+  const datos = await pedirJson(
+    '/api/modelos/estado',
+    undefined,
+    'No se pudieron leer los modelos.'
+  )
+  return Array.isArray(datos) ? datos : []
+}
+
 export function obtenerDetalleModelo(nombre) {
   return pedirJson(
     `/api/modelos/detalle?nombre=${encodeURIComponent(nombre)}`,

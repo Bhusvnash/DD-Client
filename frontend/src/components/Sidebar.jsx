@@ -1,12 +1,20 @@
 /**
- * Barra lateral (Sidebar) con navegación de 3 secciones, historial de charlas (solo en vista Chat) y estado de Ollama.
+ * Barra lateral (Sidebar): por defecto solo iconos; se expande como overlay al acercar el mouse,
+ * al enfocar con teclado o al fijarla tocando el icono de marca (táctil). Navegación de 3 secciones,
+ * historial de charlas (solo en vista Chat) y estado de Ollama.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { NavLink, useLocation } from 'react-router'
 import { useChat } from '../contexts/ChatContext'
 import { formatearFechaCorta } from '../utils/format'
 import DecryptedText from './DecryptedText'
 import OllamaStatus from './OllamaStatus'
+
+const ANCHO_CERRADA = 68
+const ANCHO_ABIERTA = 268
+const RESORTE = { type: 'spring', bounce: 0, duration: 0.35 }
+const SIN_MOVIMIENTO = { duration: 0 }
 
 export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
   const {
@@ -18,42 +26,66 @@ export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
 
   const location = useLocation()
   const esChat = location.pathname === '/'
+  const reducirMovimiento = useReducedMotion()
 
-  const [oculta, setOculta] = useState(
-    () => sessionStorage.getItem('ollamaClient.barra') === 'oculta'
-  )
+  const refBarra = useRef(null)
+  const [hover, setHover] = useState(false)
+  const [foco, setFoco] = useState(false)
+  const [fijada, setFijada] = useState(false)
+  const expandida = hover || foco || fijada
 
-  function toggle() {
-    const nuevo = !oculta
-    sessionStorage.setItem('ollamaClient.barra', nuevo ? 'oculta' : 'abierta')
-    setOculta(nuevo)
-  }
+  // Fijada (táctil o clic): se suelta al tocar fuera o con Escape.
+  useEffect(() => {
+    if (!fijada) return
+    const cerrarFuera = (e) => {
+      if (!refBarra.current?.contains(e.target)) setFijada(false)
+    }
+    const cerrarConEsc = (e) => {
+      if (e.key === 'Escape') setFijada(false)
+    }
+    document.addEventListener('pointerdown', cerrarFuera)
+    document.addEventListener('keydown', cerrarConEsc)
+    return () => {
+      document.removeEventListener('pointerdown', cerrarFuera)
+      document.removeEventListener('keydown', cerrarConEsc)
+    }
+  }, [fijada])
 
   return (
-    <aside className={`barra${oculta ? ' oculta' : ''}`} id="barra">
+    <motion.aside
+      ref={refBarra}
+      className={`barra${expandida ? ' expandida' : ''}`}
+      id="barra"
+      initial={false}
+      animate={{ width: expandida ? ANCHO_ABIERTA : ANCHO_CERRADA }}
+      transition={reducirMovimiento ? SIN_MOVIMIENTO : RESORTE}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') setHover(true)
+      }}
+      onPointerLeave={() => setHover(false)}
+      onFocus={(e) => {
+        if (e.target.matches(':focus-visible')) setFoco(true)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFoco(false)
+      }}
+    >
       <div className="marca">
-        <span className="marca-icono" aria-hidden="true">
-          &gt;_
-        </span>
-        {!oculta && (
-          <DecryptedText
-            text="OLLAMA CLIENT"
-            animateOn="hover"
-            className="marca-nombre"
-          />
-        )}
         <button
           type="button"
-          className="btn-barra"
-          aria-expanded={!oculta}
-          aria-label={oculta ? 'Mostrar barra' : 'Ocultar barra'}
-          onClick={toggle}
+          className="marca-icono"
+          aria-expanded={expandida}
+          aria-controls="barra"
+          aria-label={fijada ? 'Soltar barra lateral' : 'Fijar barra lateral abierta'}
+          onClick={() => setFijada((v) => !v)}
         >
-          <i
-            className={`bi bi-chevron-${oculta ? 'right' : 'left'}`}
-            aria-hidden="true"
-          />
+          &gt;_
         </button>
+        <DecryptedText
+          text="OLLAMA CLIENT"
+          animateOn="hover"
+          className="marca-nombre barra-texto"
+        />
       </div>
 
       <button
@@ -62,8 +94,8 @@ export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
         onClick={onNuevaCharla}
         title="Nueva charla"
       >
-        <i className="bi bi-plus-lg" aria-hidden="true" />
-        {!oculta && <span>Nueva charla</span>}
+        <i className="ph-duotone ph-plus" aria-hidden="true" />
+        <span className="barra-texto">Nueva charla</span>
       </button>
 
       <nav className="menu" aria-label="Navegación principal">
@@ -73,8 +105,8 @@ export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
           className={({ isActive }) => `nav-item${isActive ? ' activo' : ''}`}
           title="Chat"
         >
-          <i className="bi bi-chat-square-text" aria-hidden="true" />
-          {!oculta && <span>Chat</span>}
+          <i className="ph-duotone ph-chat-text" aria-hidden="true" />
+          <span className="barra-texto">Chat</span>
         </NavLink>
 
         <NavLink
@@ -82,8 +114,8 @@ export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
           className={({ isActive }) => `nav-item${isActive ? ' activo' : ''}`}
           title="Configuración"
         >
-          <i className="bi bi-sliders" aria-hidden="true" />
-          {!oculta && <span>Configuración</span>}
+          <i className="ph-duotone ph-sliders-horizontal" aria-hidden="true" />
+          <span className="barra-texto">Configuración</span>
         </NavLink>
 
         <NavLink
@@ -91,12 +123,12 @@ export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
           className={({ isActive }) => `nav-item${isActive ? ' activo' : ''}`}
           title="Rendimiento y modelos"
         >
-          <i className="bi bi-cpu" aria-hidden="true" />
-          {!oculta && <span>Rendimiento y modelos</span>}
+          <i className="ph-duotone ph-cpu" aria-hidden="true" />
+          <span className="barra-texto">Rendimiento y modelos</span>
         </NavLink>
       </nav>
 
-      {!oculta && esChat && (
+      {esChat && (
         <section className="charlas-panel" aria-label="Charlas guardadas">
           <div className="charlas-cabecera">
             <span className="seccion-kicker">CHARLAS</span>
@@ -108,7 +140,7 @@ export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
               onClick={cargarCharlas}
             >
               <i
-                className={`bi bi-arrow-clockwise${state.cargandoCharlas ? ' girando' : ''}`}
+                className={`ph-duotone ph-arrow-clockwise${state.cargandoCharlas ? ' girando' : ''}`}
                 aria-hidden="true"
               />
             </button>
@@ -156,8 +188,8 @@ export default function Sidebar({ estadoOllama, ollamaUrl, onNuevaCharla }) {
       )}
 
       <div className="pie-barra">
-        <OllamaStatus estado={estadoOllama} url={ollamaUrl} oculta={oculta} />
+        <OllamaStatus estado={estadoOllama} url={ollamaUrl} oculta={false} />
       </div>
-    </aside>
+    </motion.aside>
   )
 }

@@ -72,7 +72,7 @@ export default memo(function UserMessage({
             aria-label="Copiar mensaje del usuario"
           >
             <i
-              className={`bi ${copiado ? 'bi-check2' : 'bi-clipboard'}`}
+              className={`ph-duotone ${copiado ? 'ph-check' : 'ph-clipboard'}`}
               aria-hidden="true"
             />
             <span>{copiado ? '¡Copiado!' : 'Copiar'}</span>
@@ -84,7 +84,7 @@ export default memo(function UserMessage({
               onClick={iniciarEdicion}
               aria-label="Editar mensaje"
             >
-              <i className="bi bi-pencil" aria-hidden="true" />
+              <i className="ph-duotone ph-pencil-simple" aria-hidden="true" />
               <span>Editar</span>
             </button>
           )}
