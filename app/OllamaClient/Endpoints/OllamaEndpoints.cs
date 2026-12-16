@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OllamaClient.Models;
 using OllamaClient.Services;
 
@@ -79,11 +80,31 @@ public static class OllamaEndpoints
 		/// Un fallo antes de empezar el stream responde <c>{ "error": "..." }</c>.
 		/// </summary>
 		private static async Task TransmitirChat(
-				PeticionChat peticion,
-				OllamaApi ollama,
 				HttpContext contexto,
+				OllamaApi ollama,
 				CancellationToken ct)
 		{
+				PeticionChat? peticion;
+				try
+				{
+						peticion = await contexto.Request.ReadFromJsonAsync<PeticionChat>(ct);
+				}
+				catch (Exception ex) when (ex is JsonException or BadHttpRequestException)
+				{
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
+						return;
+				}
+				catch (OperationCanceledException) when (ct.IsCancellationRequested)
+				{
+						return;
+				}
+
+				if (peticion is null)
+				{
+						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "El cuerpo de la petición no es válido.", ct);
+						return;
+				}
+
 				if (string.IsNullOrWhiteSpace(peticion.Model))
 				{
 						await RespuestasApi.EscribirErrorAsync(contexto, StatusCodes.Status400BadRequest, "Indica qué modelo usar.", ct);
@@ -115,10 +136,14 @@ public static class OllamaEndpoints
 				{
 						if (!respuesta.IsSuccessStatusCode)
 						{
+								var detalle = await LeerErrorOllamaAsync(respuesta, ct);
+								if (ct.IsCancellationRequested)
+										return;
+
 								await RespuestasApi.EscribirErrorAsync(
 										contexto,
 										StatusCodes.Status502BadGateway,
-										$"Ollama rechazó el chat ({(int)respuesta.StatusCode}).",
+										detalle ?? $"Ollama rechazó el chat ({(int)respuesta.StatusCode}).",
 										ct);
 								return;
 						}
@@ -133,6 +158,35 @@ public static class OllamaEndpoints
 						{
 								// El navegador pulsó Detener: la copia se corta y Ollama deja de generar.
 						}
+				}
+		}
+
+		private static async Task<string?> LeerErrorOllamaAsync(HttpResponseMessage respuesta, CancellationToken ct)
+		{
+				try
+				{
+						var cuerpo = await respuesta.Content.ReadAsStringAsync(ct);
+						if (string.IsNullOrWhiteSpace(cuerpo))
+								return null;
+
+						using var doc = JsonDocument.Parse(cuerpo);
+						if (doc.RootElement.ValueKind == JsonValueKind.Object
+								&& doc.RootElement.TryGetProperty("error", out var prop)
+								&& prop.ValueKind == JsonValueKind.String)
+						{
+								var mensaje = prop.GetString();
+								return string.IsNullOrWhiteSpace(mensaje) ? null : mensaje;
+						}
+
+						return null;
+				}
+				catch (OperationCanceledException) when (ct.IsCancellationRequested)
+				{
+						return null;
+				}
+				catch (Exception ex) when (ex is JsonException or HttpRequestException or IOException)
+				{
+						return null;
 				}
 		}
 }
