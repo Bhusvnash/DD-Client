@@ -42,7 +42,7 @@ export default function OverlayDrawer({ children }) {
                 `drawer-tab${isActive ? ' activo' : ''}`
               }
             >
-              <i className="bi bi-sliders" aria-hidden="true" />
+              <i className="ph-duotone ph-sliders-horizontal" aria-hidden="true" />
               <span>Configuración</span>
             </NavLink>
             <NavLink
@@ -51,7 +51,7 @@ export default function OverlayDrawer({ children }) {
                 `drawer-tab${isActive ? ' activo' : ''}`
               }
             >
-              <i className="bi bi-cpu" aria-hidden="true" />
+              <i className="ph-duotone ph-cpu" aria-hidden="true" />
               <span>Rendimiento y modelos</span>
             </NavLink>
           </nav>
@@ -63,7 +63,7 @@ export default function OverlayDrawer({ children }) {
             onClick={() => navigate('/')}
           >
             <span>Esc</span>
-            <i className="bi bi-x-lg" aria-hidden="true" />
+            <i className="ph-duotone ph-x" aria-hidden="true" />
           </button>
         </header>
 

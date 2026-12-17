@@ -45,7 +45,7 @@ export default function AppLayout() {
               <ModelSelector />
               {state.charlaTitulo && (
                 <span className="chip-charla-activa" title={state.charlaTitulo}>
-                  <i className="bi bi-journal-text" aria-hidden="true" />
+                  <i className="ph-duotone ph-notebook" aria-hidden="true" />
                   <span>{state.charlaTitulo}</span>
                 </span>
               )}

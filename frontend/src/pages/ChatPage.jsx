@@ -30,7 +30,7 @@ export default function ChatPage() {
             className="btn-reintentar"
             onClick={reintentarOllama}
           >
-            <i className="bi bi-arrow-clockwise" aria-hidden="true" />{' '}
+            <i className="ph-duotone ph-arrow-clockwise" aria-hidden="true" />{' '}
             Reintentar
           </button>
         </div>

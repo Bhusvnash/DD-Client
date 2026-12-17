@@ -18,7 +18,7 @@ export default function ExportButton() {
         disabled={!hayTexto || exportando}
         onClick={abrirExportar}
       >
-        <i className="bi bi-download" aria-hidden="true" />{' '}
+        <i className="ph-duotone ph-download-simple" aria-hidden="true" />{' '}
         <span>{exportando ? 'Exportando...' : 'Exportar'}</span>
       </button>
 

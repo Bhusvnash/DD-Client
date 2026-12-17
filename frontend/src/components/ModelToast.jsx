@@ -41,7 +41,7 @@ export default function ModelToast() {
           aria-label="Cerrar aviso del modelo"
           onClick={cerrarToastModelo}
         >
-          <i className="bi bi-x" aria-hidden="true" />
+          <i className="ph-duotone ph-x" aria-hidden="true" />
         </button>
       </div>
 

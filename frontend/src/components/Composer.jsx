@@ -59,7 +59,7 @@ export default function Composer() {
           aria-label="Detener generación"
           onClick={detenerGeneracion}
         >
-          <i className="bi bi-stop-fill" aria-hidden="true" />
+          <i className="ph-duotone ph-stop" aria-hidden="true" />
         </button>
       ) : (
         <button
@@ -68,7 +68,7 @@ export default function Composer() {
           aria-label="Enviar mensaje"
           disabled={!puedeEnviar || texto.trim() === ''}
         >
-          <i className="bi bi-send" aria-hidden="true" />
+          <i className="ph-duotone ph-paper-plane-tilt" aria-hidden="true" />
         </button>
       )}
     </form>

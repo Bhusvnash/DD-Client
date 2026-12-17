@@ -57,7 +57,7 @@ export default memo(function AssistantMessage({
               aria-label="Copiar respuesta del asistente"
             >
               <i
-                className={`bi ${copiado ? 'bi-check2' : 'bi-clipboard'}`}
+                className={`ph-duotone ${copiado ? 'ph-check' : 'ph-clipboard'}`}
                 aria-hidden="true"
               />
               <span>{copiado ? '¡Copiado!' : 'Copiar'}</span>

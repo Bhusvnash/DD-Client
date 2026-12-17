@@ -17,6 +17,7 @@ public static class OllamaEndpoints
 		MapEstado(app);
 		MapModelos(app);
 		MapCargados(app);
+		MapEstadoModelos(app);
 		MapDetalleModelo(app);
 		MapDetenerModelo(app);
 		MapChat(app);
@@ -61,6 +62,25 @@ public static class OllamaEndpoints
 			try
 			{
 				var modelos = await ollama.ObtenerModelosEnMemoriaAsync(ct);
+				return Results.Ok(modelos);
+			}
+			catch (OllamaExcepcion ex)
+			{
+				return RespuestasApi.Error(ex.CodigoHttp, ex.Message);
+			}
+		});
+	}
+
+	/// <summary>
+	/// GET /api/modelos/estado. Todos los modelos instalados con su estado en memoria (activos primero).
+	/// </summary>
+	private static void MapEstadoModelos(IEndpointRouteBuilder app)
+	{
+		app.MapGet("/api/modelos/estado", async (OllamaApi ollama, CancellationToken ct) =>
+		{
+			try
+			{
+				var modelos = await ollama.ObtenerEstadoModelosAsync(ct);
 				return Results.Ok(modelos);
 			}
 			catch (OllamaExcepcion ex)
